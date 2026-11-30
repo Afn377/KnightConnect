@@ -2,252 +2,365 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+
+const API_URL = "http://localhost:8000";
 
 type Tab = "received" | "sent" | "history";
-type RequestStatus =
-  | "new"
-  | "pending"
-  | "approved"
-  | "declined"
-  | "withdrawn";
 
-type ConnectionRequest = {
-  id: number;
-  direction: "received" | "sent";
-  name: string;
-  major: string;
-  year: string;
-  opportunity: string;
-  event: string;
-  notes: string;
-  matchReason: string;
-  status: RequestStatus;
-  email: string;
-  discord: string;
-  portfolio: string;
+type Student = {
+  id?: string;
+  display_name?: string;
+  full_name?: string;
+  name?: string;
+  major?: string;
+  year?: string;
 };
 
-const initialRequests: ConnectionRequest[] = [
-  {
-    id: 1,
-    direction: "received",
-    name: "Alex Chen",
-    major: "Computer Science",
-    year: "Senior",
-    opportunity: "HackRU Spring Teammates Needed",
-    event: "HackRU Spring",
-    notes:
-      "I have built Node and PostgreSQL projects before and would love to contribute to the backend for the team.",
-    matchReason:
-      "Available for the full event. Backend experience matches an open role.",
-    status: "new",
-    email: "alex.chen@scarletmail.rutgers.edu",
-    discord: "alexchen.dev",
-    portfolio: "linkedin.com/in/alexchen",
-  },
-  {
-    id: 2,
-    direction: "received",
-    name: "Maya Patel",
-    major: "Information Technology",
-    year: "Junior",
-    opportunity: "HackRU Spring Teammates Needed",
-    event: "HackRU Spring",
-    notes:
-      "I enjoy designing user interfaces and would love to help build the frontend for this project.",
-    matchReason:
-      "React and Figma skills match your team's frontend needs.",
-    status: "new",
-    email: "maya.patel@scarletmail.rutgers.edu",
-    discord: "mayadesigns",
-    portfolio: "linkedin.com/in/mayapatel",
-  },
-  {
-    id: 3,
-    direction: "sent",
-    name: "Jordan Lee",
-    major: "Computer Science",
-    year: "Junior",
-    opportunity: "AI Hackathon Project Team",
-    event: "HackPrinceton Spring",
-    notes:
-      "I am interested in AI and would love to contribute my React and API development experience.",
-    matchReason:
-      "Your frontend skills match the team's open role.",
-    status: "pending",
-    email: "jordan.lee@scarletmail.rutgers.edu",
-    discord: "jordanbuilds",
-    portfolio: "linkedin.com/in/jordanlee",
-  },
-  {
-    id: 4,
-    direction: "sent",
-    name: "Taylor Kim",
-    major: "Data Science",
-    year: "Senior",
-    opportunity: "Fintech Innovation Team",
-    event: "HackRU Spring",
-    notes:
-      "I'd love to collaborate on the fintech project and help with the application.",
-    matchReason:
-      "Your interests align with the project's fintech track.",
-    status: "approved",
-    email: "taylor.kim@scarletmail.rutgers.edu",
-    discord: "taylorkim",
-    portfolio: "linkedin.com/in/taylorkim",
-  },
-];
+type ContactMethod = {
+  id?: number;
+  type?: string;
+  kind?: string;
+  label?: string;
+  value?: string;
+  handle?: string;
+};
 
-function getInitials(name: string) {
-  return name
-    .split(" ")
-    .map((part) => part[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
+type FitFactor = {
+  label?: string;
+  name?: string;
+  reason?: string;
+  description?: string;
+  detail?: string;
+  text?: string;
+};
+
+type ConnectionRequest = {
+  id: string;
+  kind: string;
+  status: string;
+  direction: "incoming" | "outgoing";
+  opportunity: {
+    id: string | null;
+    title: string;
+    status: string;
+  } | null;
+  role: string | { slug?: string; name?: string } | null;
+  sender: Student | null;
+  recipient: Student | null;
+  message: string;
+  contact_methods:
+    | ContactMethod[]
+    | Record<string, unknown>
+    | null;
+  fit: FitFactor[] | null;
+  created_at: string;
+};
+
+type RequestsResponse = {
+  results?: ConnectionRequest[];
+  counts?: {
+    sent: number;
+    received: number;
+    history: number;
+  };
+};
+
+function getCookie(name: string): string {
+  if (typeof document === "undefined") return "";
+
+  const cookie = document.cookie
+    .split("; ")
+    .find((item) => item.startsWith(`${name}=`));
+
+  return cookie
+    ? decodeURIComponent(cookie.split("=").slice(1).join("="))
+    : "";
 }
 
-function StatusBadge({ status }: { status: RequestStatus }) {
-  const styles: Record<RequestStatus, string> = {
-    new: "bg-green-50 text-green-700",
-    pending: "bg-amber-50 text-amber-700",
-    approved: "bg-green-50 text-green-700",
-    declined: "bg-red-50 text-red-700",
-    withdrawn: "bg-gray-100 text-gray-600",
-  };
+async function getCsrfToken() {
+  const response = await fetch(`${API_URL}/api/auth/csrf/`, {
+    credentials: "include",
+  });
 
-  const labels: Record<RequestStatus, string> = {
-    new: "New",
-    pending: "Pending",
-    approved: "Approved",
-    declined: "Declined",
-    withdrawn: "Withdrawn",
-  };
-
-  return (
-    <span
-      className={`rounded-full px-3 py-1 text-xs font-medium ${styles[status]}`}
-    >
-      {labels[status]}
-    </span>
-  );
+  if (!response.ok) {
+    throw new Error("Could not initialize authentication.");
+  }
 }
 
-function ActionButton({
-  children,
-  onClick,
-  secondary = false,
-}: {
-  children: React.ReactNode;
-  onClick: () => void;
-  secondary?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={
-        secondary
-          ? "flex-1 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-          : "flex-1 rounded-md bg-[#CC0033] px-4 py-2 text-sm font-medium text-white hover:bg-[#A00028]"
+async function getErrorMessage(response: Response): Promise<string> {
+  try {
+    const data: unknown = await response.json();
+
+    if (typeof data === "object" && data !== null) {
+      const record = data as Record<string, unknown>;
+
+      if (typeof record.detail === "string") {
+        return record.detail;
       }
-    >
-      {children}
-    </button>
+
+      const first = Object.values(record)[0];
+
+      if (typeof first === "string") return first;
+
+      if (Array.isArray(first)) {
+        return first.map(String).join(", ");
+      }
+    }
+  } catch {
+    // Use the fallback error message.
+  }
+
+  return `Request failed (${response.status}).`;
+}
+
+function studentName(student: Student | null | undefined): string {
+  return (
+    student?.display_name ||
+    student?.full_name ||
+    student?.name ||
+    "Rutgers Student"
   );
+}
+
+function getInitials(name: string): string {
+  return (
+    name
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part.charAt(0))
+      .join("")
+      .toUpperCase() || "KC"
+  );
+}
+
+function readable(value?: string): string {
+  if (!value) return "Not provided";
+
+  return value
+    .replace(/[_-]/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function statusLabel(status: string): string {
+  if (status === "accepted") return "Accepted";
+  if (status === "cancelled" || status === "canceled") {
+    return "Withdrawn";
+  }
+
+  return readable(status);
+}
+
+function statusStyle(status: string): string {
+  switch (status) {
+    case "accepted":
+      return "bg-green-50 text-green-700";
+    case "pending":
+      return "bg-amber-50 text-amber-700";
+    case "declined":
+      return "bg-red-50 text-red-700";
+    default:
+      return "bg-gray-100 text-gray-600";
+  }
+}
+
+function isHistory(status: string): boolean {
+  return status !== "pending" && status !== "accepted";
+}
+
+function otherStudent(request: ConnectionRequest): Student | null {
+  return request.direction === "incoming"
+    ? request.sender
+    : request.recipient;
+}
+
+function getFitDescriptions(fit: FitFactor[] | null): string[] {
+  if (!Array.isArray(fit)) return [];
+
+  return fit
+    .map((factor) => {
+      if (typeof factor === "string") return factor;
+
+      return (
+        factor.description ||
+        factor.reason ||
+        factor.detail ||
+        factor.text ||
+        factor.label ||
+        factor.name ||
+        ""
+      );
+    })
+    .filter(Boolean);
+}
+
+function getContacts(
+  methods: ConnectionRequest["contact_methods"]
+): { label: string; value: string }[] {
+  if (!methods) return [];
+
+  if (Array.isArray(methods)) {
+    return methods
+      .map((method) => ({
+        label: readable(
+          method.label || method.type || method.kind || "Contact"
+        ),
+        value: String(method.value || method.handle || ""),
+      }))
+      .filter((item) => item.value);
+  }
+
+  return Object.entries(methods)
+    .filter(
+      ([, value]) =>
+        typeof value === "string" && Boolean(value)
+    )
+    .map(([key, value]) => ({
+      label: readable(key),
+      value: String(value),
+    }));
 }
 
 function RequestCard({
   request,
-  onAccept,
-  onDecline,
-  onWithdraw,
+  busy,
+  onAction,
   onContact,
 }: {
   request: ConnectionRequest;
-  onAccept: (id: number) => void;
-  onDecline: (id: number) => void;
-  onWithdraw: (id: number) => void;
+  busy: boolean;
+  onAction: (
+    id: string,
+    action: "accept" | "decline" | "cancel"
+  ) => void;
   onContact: (request: ConnectionRequest) => void;
 }) {
-  const isHistory =
-    request.status === "declined" ||
-    request.status === "withdrawn";
+  const student = otherStudent(request);
+  const name = studentName(student);
+  const fit = getFitDescriptions(request.fit);
+  const pending = request.status === "pending";
+
+  const role =
+    typeof request.role === "string"
+      ? request.role
+      : request.role?.name || request.role?.slug;
 
   return (
     <article className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
       <div className="mb-4 flex items-start gap-3">
         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#FCE7EC] text-sm font-bold text-[#CC0033]">
-          {getInitials(request.name)}
+          {getInitials(name)}
         </div>
 
         <div className="min-w-0 flex-1">
-          <h3 className="font-bold">{request.name}</h3>
+          <h3 className="font-bold">{name}</h3>
+
           <p className="text-xs text-gray-500">
-            {request.major} · {request.year}
+            {[
+              student?.major,
+              student?.year && readable(student.year),
+            ]
+              .filter(Boolean)
+              .join(" · ") || "Rutgers Student"}
           </p>
         </div>
 
-        <StatusBadge status={request.status} />
+        <span
+          className={`rounded-full px-3 py-1 text-xs font-medium ${statusStyle(
+            request.status
+          )}`}
+        >
+          {statusLabel(request.status)}
+        </span>
       </div>
 
       <div className="mb-4 rounded-lg bg-gray-100 p-3">
         <p className="text-sm font-semibold">
-          {request.opportunity}
+          {request.opportunity?.title ||
+            "Opportunity unavailable"}
         </p>
+
         <p className="mt-1 text-xs text-gray-500">
-          {request.event}
+          {request.kind === "invite"
+            ? "Team invitation"
+            : "Join request"}
+          {role ? ` · ${readable(role)}` : ""}
         </p>
       </div>
 
       <div className="mb-4">
         <h4 className="mb-2 text-xs font-semibold text-gray-600">
-          Notes from {request.direction === "received" ? request.name : "You"}
+          {request.direction === "incoming"
+            ? `Message from ${name}`
+            : "Your message"}
         </h4>
+
         <p className="rounded-lg bg-gray-50 p-3 text-sm leading-6 text-gray-700">
-          {request.notes}
+          {request.message || "No message included."}
         </p>
       </div>
 
-      <div className="mb-5 rounded-lg border border-[#F4C6D1] bg-[#FFF5F7] p-3">
-        <p className="text-sm font-semibold text-[#A00028]">
-          ✨ Why you may be a fit
-        </p>
-        <p className="mt-1 text-xs leading-5 text-gray-600">
-          {request.matchReason}
-        </p>
-      </div>
+      {fit.length > 0 && (
+        <div className="mb-5 rounded-lg border border-[#F4C6D1] bg-[#FFF5F7] p-3">
+          <p className="text-sm font-semibold text-[#A00028]">
+            ✨ Why you may be a fit
+          </p>
 
-      {isHistory ? (
-        <div className="rounded-md bg-gray-100 px-4 py-2 text-center text-sm text-gray-500">
-          Request {request.status}
+          <ul className="mt-2 space-y-1 text-xs leading-5 text-gray-600">
+            {fit.slice(0, 4).map((reason, index) => (
+              <li key={index}>• {reason}</li>
+            ))}
+          </ul>
         </div>
-      ) : request.status === "approved" ? (
-        <ActionButton onClick={() => onContact(request)}>
-          View Contact Details
-        </ActionButton>
-      ) : request.direction === "received" ? (
+      )}
+
+      {pending && request.direction === "incoming" && (
         <div className="flex gap-3">
-          <ActionButton
-            secondary
-            onClick={() => onDecline(request.id)}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onAction(request.id, "decline")}
+            className="flex-1 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
           >
             Decline
-          </ActionButton>
+          </button>
 
-          <ActionButton onClick={() => onAccept(request.id)}>
-            Accept
-          </ActionButton>
-        </div>
-      ) : (
-        <div className="flex gap-3">
-          <ActionButton
-            secondary
-            onClick={() => onWithdraw(request.id)}
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => onAction(request.id, "accept")}
+            className="flex-1 rounded-md bg-[#CC0033] px-4 py-2 text-sm font-medium text-white hover:bg-[#A00028] disabled:opacity-50"
           >
-            Withdraw Request
-          </ActionButton>
+            {busy ? "Saving..." : "Accept"}
+          </button>
+        </div>
+      )}
+
+      {pending && request.direction === "outgoing" && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => onAction(request.id, "cancel")}
+          className="w-full rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+        >
+          {busy ? "Saving..." : "Withdraw Request"}
+        </button>
+      )}
+
+      {request.status === "accepted" && (
+        <button
+          type="button"
+          onClick={() => onContact(request)}
+          className="w-full rounded-md bg-[#CC0033] px-4 py-2 text-sm font-medium text-white hover:bg-[#A00028]"
+        >
+          View Contact Details
+        </button>
+      )}
+
+      {isHistory(request.status) && (
+        <div className="rounded-md bg-gray-100 px-4 py-2 text-center text-sm text-gray-500">
+          Request {statusLabel(request.status).toLowerCase()}
         </div>
       )}
     </article>
@@ -255,51 +368,140 @@ function RequestCard({
 }
 
 export default function RequestsPage() {
-  const [requests, setRequests] = useState(initialRequests);
+  const [requests, setRequests] = useState<ConnectionRequest[]>([]);
   const [activeTab, setActiveTab] = useState<Tab>("received");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+
   const [selectedContact, setSelectedContact] =
     useState<ConnectionRequest | null>(null);
 
-  function updateStatus(id: number, status: RequestStatus) {
-    setRequests((previous) =>
-      previous.map((request) =>
-        request.id === id ? { ...request, status } : request
-      )
-    );
+  const loadRequests = useCallback(async () => {
+    try {
+      setError("");
+
+      const response = await fetch(
+        `${API_URL}/api/requests/`,
+        {
+          credentials: "include",
+          cache: "no-store",
+        }
+      );
+
+      if (!response.ok) {
+        if (
+          response.status === 401 ||
+          response.status === 403
+        ) {
+          throw new Error(
+            "Please log in to view your connection requests."
+          );
+        }
+
+        throw new Error(await getErrorMessage(response));
+      }
+
+      const data: RequestsResponse | ConnectionRequest[] =
+        await response.json();
+
+      const items = Array.isArray(data)
+        ? data
+        : data.results || [];
+
+      setRequests(items);
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not load requests."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadRequests();
+  }, [loadRequests]);
+
+  async function handleAction(
+    id: string,
+    action: "accept" | "decline" | "cancel"
+  ) {
+    if (busyId) return;
+
+    setBusyId(id);
+    setError("");
+
+    try {
+      await getCsrfToken();
+
+      const response = await fetch(
+        `${API_URL}/api/requests/${id}/${action}/`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "X-CSRFToken": getCookie("csrftoken"),
+          },
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(await getErrorMessage(response));
+      }
+
+      await loadRequests();
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Could not update the request."
+      );
+    } finally {
+      setBusyId(null);
+    }
   }
 
   const received = requests.filter(
     (request) =>
-      request.direction === "received" &&
-      request.status !== "declined" &&
-      request.status !== "withdrawn"
+      request.direction === "incoming" &&
+      !isHistory(request.status)
   );
 
   const sent = requests.filter(
     (request) =>
-      request.direction === "sent" &&
-      request.status !== "declined" &&
-      request.status !== "withdrawn"
+      request.direction === "outgoing" &&
+      !isHistory(request.status)
   );
 
-  const history = requests.filter(
-    (request) =>
-      request.status === "declined" ||
-      request.status === "withdrawn"
+  const history = requests.filter((request) =>
+    isHistory(request.status)
   );
 
   const visibleRequests =
     activeTab === "received"
       ? received
       : activeTab === "sent"
-      ? sent
-      : history;
+        ? sent
+        : history;
+
+  const selectedStudent = selectedContact
+    ? otherStudent(selectedContact)
+    : null;
+
+  const contacts = selectedContact
+    ? getContacts(selectedContact.contact_methods)
+    : [];
 
   async function copyText(value: string) {
     try {
       await navigator.clipboard.writeText(value);
     } catch {
-      alert("Could not copy automatically. Please copy the text manually.");
+      alert(
+        "Could not copy automatically. Please copy the text manually."
+      );
     }
   }
 
@@ -317,7 +519,9 @@ export default function RequestsPage() {
 
             <h1 className="text-xl font-bold">
               Knight
-              <span className="text-[#CC0033]">Connect</span>
+              <span className="text-[#CC0033]">
+                Connect
+              </span>
             </h1>
           </Link>
 
@@ -346,10 +550,32 @@ export default function RequestsPage() {
           <h2 className="text-3xl font-bold">
             Your Connection Requests
           </h2>
+
           <p className="mt-2 text-sm text-gray-500">
             Manage your teammate connection requests here.
           </p>
         </div>
+
+        {/* Error message */}
+        {error && (
+          <div
+            role="alert"
+            className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+          >
+            <p>{error}</p>
+
+            <button
+              type="button"
+              onClick={() => {
+                setLoading(true);
+                void loadRequests();
+              }}
+              className="mt-2 font-semibold underline"
+            >
+              Try again
+            </button>
+          </div>
+        )}
 
         {/* Tabs */}
         <div
@@ -357,11 +583,13 @@ export default function RequestsPage() {
           aria-label="Request categories"
           className="mb-7 flex flex-wrap gap-2 border-b border-gray-200 pb-5"
         >
-          {([
-            ["sent", `Sent (${sent.length})`],
-            ["received", `Received (${received.length})`],
-            ["history", `History (${history.length})`],
-          ] as const).map(([tab, label]) => (
+          {(
+            [
+              ["sent", `Sent (${sent.length})`],
+              ["received", `Received (${received.length})`],
+              ["history", `History (${history.length})`],
+            ] as const
+          ).map(([tab, label]) => (
             <button
               key={tab}
               type="button"
@@ -379,33 +607,36 @@ export default function RequestsPage() {
           ))}
         </div>
 
-        {/* Request List */}
+        {/* Request list */}
         <section>
           <h3 className="mb-1 text-lg font-bold">
             {activeTab === "received"
               ? "Received"
               : activeTab === "sent"
-              ? "Sent"
-              : "History"}
+                ? "Sent"
+                : "History"}
           </h3>
 
           <p className="mb-5 text-sm text-gray-500">
             {activeTab === "received"
-              ? "Requests from students who want to join your team."
+              ? "Requests and invitations sent to you."
               : activeTab === "sent"
-              ? "Requests you've sent to other teams."
-              : "Requests that were declined or withdrawn."}
+                ? "Requests and invitations you've sent."
+                : "Requests that were declined, withdrawn, or expired."}
           </p>
 
-          {visibleRequests.length > 0 ? (
+          {loading ? (
+            <div className="rounded-xl border border-gray-200 bg-white px-6 py-16 text-center text-gray-500">
+              Loading requests...
+            </div>
+          ) : visibleRequests.length > 0 ? (
             <div className="grid gap-5 md:grid-cols-2">
               {visibleRequests.map((request) => (
                 <RequestCard
                   key={request.id}
                   request={request}
-                  onAccept={(id) => updateStatus(id, "approved")}
-                  onDecline={(id) => updateStatus(id, "declined")}
-                  onWithdraw={(id) => updateStatus(id, "withdrawn")}
+                  busy={busyId === request.id}
+                  onAction={handleAction}
                   onContact={setSelectedContact}
                 />
               ))}
@@ -413,9 +644,11 @@ export default function RequestsPage() {
           ) : (
             <div className="rounded-xl border border-dashed border-gray-300 bg-white px-6 py-20 text-center">
               <div className="mb-4 text-4xl">📭</div>
+
               <h3 className="text-lg font-bold">
                 No requests yet
               </h3>
+
               <p className="mt-2 text-sm text-gray-500">
                 There are no requests in this category.
               </p>
@@ -428,7 +661,7 @@ export default function RequestsPage() {
         </footer>
       </div>
 
-      {/* Accepted Connection Modal */}
+      {/* Accepted connection modal */}
       {selectedContact && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <div
@@ -440,10 +673,12 @@ export default function RequestsPage() {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-xl font-bold">
-                  You've connected with {selectedContact.name}!
+                  You've connected with{" "}
+                  {studentName(selectedStudent)}!
                 </h2>
+
                 <p className="mt-1 text-sm text-gray-500">
-                  Contact information is now shared.
+                  Shared contact information
                 </p>
               </div>
 
@@ -459,15 +694,17 @@ export default function RequestsPage() {
 
             <div className="my-5 flex items-center gap-3 rounded-lg bg-gray-50 p-3">
               <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#FCE7EC] font-bold text-[#CC0033]">
-                {getInitials(selectedContact.name)}
+                {getInitials(studentName(selectedStudent))}
               </div>
 
               <div>
                 <p className="font-semibold">
-                  {selectedContact.name}
+                  {studentName(selectedStudent)}
                 </p>
+
                 <p className="text-xs text-gray-500">
-                  {selectedContact.major} · {selectedContact.year}
+                  {selectedStudent?.major ||
+                    "Rutgers Student"}
                 </p>
               </div>
             </div>
@@ -476,37 +713,41 @@ export default function RequestsPage() {
               Contact Details
             </h3>
 
-            <div className="space-y-3">
-              {[
-                ["Discord", selectedContact.discord],
-                ["Rutgers Email", selectedContact.email],
-                ["LinkedIn / Portfolio", selectedContact.portfolio],
-              ].map(([label, value]) => (
-                <div
-                  key={label}
-                  className="flex items-center justify-between gap-3 rounded-lg bg-gray-50 p-3"
-                >
-                  <div className="min-w-0">
-                    <p className="text-xs text-gray-500">
-                      {label}
-                    </p>
-                    <p className="break-all text-sm font-medium">
-                      {value || "Not provided"}
-                    </p>
-                  </div>
+            {contacts.length > 0 ? (
+              <div className="space-y-3">
+                {contacts.map((contact, index) => (
+                  <div
+                    key={`${contact.label}-${index}`}
+                    className="flex items-center justify-between gap-3 rounded-lg bg-gray-50 p-3"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs text-gray-500">
+                        {contact.label}
+                      </p>
 
-                  {value && (
+                      <p className="break-all text-sm font-medium">
+                        {contact.value}
+                      </p>
+                    </div>
+
                     <button
                       type="button"
-                      onClick={() => copyText(value)}
+                      onClick={() =>
+                        void copyText(contact.value)
+                      }
                       className="shrink-0 rounded-md bg-[#CC0033] px-3 py-2 text-xs font-medium text-white hover:bg-[#A00028]"
                     >
                       Copy
                     </button>
-                  )}
-                </div>
-              ))}
-            </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="rounded-lg bg-gray-50 p-4 text-sm text-gray-500">
+                This student hasn't shared any contact
+                methods yet.
+              </p>
+            )}
 
             <button
               type="button"

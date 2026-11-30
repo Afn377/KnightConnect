@@ -2,7 +2,12 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 
 const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -13,6 +18,14 @@ const YEAR_OPTIONS = [
   { value: "junior", label: "Junior" },
   { value: "senior", label: "Senior" },
   { value: "grad", label: "Graduate Student" },
+];
+
+const CONTACT_OPTIONS = [
+  { value: "discord", label: "Discord" },
+  { value: "github", label: "GitHub" },
+  { value: "linkedin", label: "LinkedIn" },
+  { value: "portfolio", label: "Portfolio" },
+  { value: "email", label: "Other Email" },
 ];
 
 type CatalogValue =
@@ -67,7 +80,15 @@ type Catalog = {
 
 type ModalType = "profile" | "matching" | "contact" | null;
 
+type NewContact = {
+  localId: number;
+  kind: string;
+  value: string;
+};
+
 function getCookie(name: string): string {
+  if (typeof document === "undefined") return "";
+
   const item = document.cookie
     .split("; ")
     .find((cookie) => cookie.startsWith(`${name}=`));
@@ -147,14 +168,13 @@ async function apiRequest<T>(
 
 function catalogItems(data: CatalogResponse): CatalogItem[] {
   if (Array.isArray(data)) return data;
-
   return Array.isArray(data.results) ? data.results : [];
 }
 
-function getSlug(value: CatalogValue | null | undefined): string {
-  if (typeof value === "string") {
-    return value;
-  }
+function getSlug(
+  value: CatalogValue | null | undefined
+): string {
+  if (typeof value === "string") return value;
 
   if (value && typeof value === "object") {
     return value.slug || value.name || value.label || "";
@@ -177,14 +197,11 @@ function displaySlug(
   options: CatalogItem[]
 ): string {
   const slug = getSlug(value);
-
-  const matchingOption = options.find(
+  const matching = options.find(
     (option) => option.slug === slug
   );
 
-  if (matchingOption) {
-    return matchingOption.name;
-  }
+  if (matching) return matching.name;
 
   if (typeof value === "object" && value !== null) {
     return (
@@ -196,6 +213,14 @@ function displaySlug(
   }
 
   return slug.replace(/-/g, " ") || "Unknown";
+}
+
+function contactLabel(kind: string): string {
+  return (
+    CONTACT_OPTIONS.find((item) => item.value === kind)
+      ?.label ||
+    kind.replace(/[_-]/g, " ")
+  );
 }
 
 function Tags({ items }: { items: string[] }) {
@@ -418,9 +443,13 @@ function Modal({
 }
 
 export default function ProfilePage() {
-  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(
+    null
+  );
 
-  const [contacts, setContacts] = useState<ContactMethod[]>([]);
+  const [contacts, setContacts] = useState<ContactMethod[]>(
+    []
+  );
 
   const [catalog, setCatalog] = useState<Catalog>({
     skills: [],
@@ -454,6 +483,9 @@ export default function ProfilePage() {
   const [draftContacts, setDraftContacts] =
     useState<Record<string, string>>({});
 
+  const [newContacts, setNewContacts] =
+    useState<NewContact[]>([]);
+
   const loadProfile = useCallback(async () => {
     setLoading(true);
     setPageError("");
@@ -473,7 +505,9 @@ export default function ProfilePage() {
         apiRequest<CatalogResponse>("/api/roles/"),
         apiRequest<CatalogResponse>("/api/interests/"),
         apiRequest<CatalogResponse>("/api/events/"),
-        apiRequest<ContactMethod[]>("/api/me/contact-methods/"),
+        apiRequest<ContactMethod[]>(
+          "/api/me/contact-methods/"
+        ),
       ]);
 
       setCatalog({
@@ -496,7 +530,8 @@ export default function ProfilePage() {
       });
 
       setContacts(
-        contactsResult.status === "fulfilled"
+        contactsResult.status === "fulfilled" &&
+          Array.isArray(contactsResult.value)
           ? contactsResult.value
           : []
       );
@@ -533,12 +568,14 @@ export default function ProfilePage() {
     if (!profile) return;
 
     setDraftMatching({
-      skills: profile.skills.map((item) =>
+      skills: (profile.skills || []).map((item) =>
         getSlug(item.skill)
       ),
-      roles: profile.preferred_roles.map(getSlug),
-      tracks: profile.interests.map(getSlug),
-      hackathons: profile.interested_events.map(getSlug),
+      roles: (profile.preferred_roles || []).map(getSlug),
+      tracks: (profile.interests || []).map(getSlug),
+      hackathons: (profile.interested_events || []).map(
+        getSlug
+      ),
     });
 
     setSaveError("");
@@ -553,8 +590,41 @@ export default function ProfilePage() {
     });
 
     setDraftContacts(drafts);
+    setNewContacts([]);
     setSaveError("");
     setActiveModal("contact");
+  }
+
+  function addContactMethod() {
+    setNewContacts((previous) => [
+      ...previous,
+      {
+        localId: Date.now() + previous.length,
+        kind: "discord",
+        value: "",
+      },
+    ]);
+  }
+
+  function updateNewContact(
+    localId: number,
+    changes: Partial<NewContact>
+  ) {
+    setNewContacts((previous) =>
+      previous.map((method) =>
+        method.localId === localId
+          ? { ...method, ...changes }
+          : method
+      )
+    );
+  }
+
+  function removeNewContact(localId: number) {
+    setNewContacts((previous) =>
+      previous.filter(
+        (method) => method.localId !== localId
+      )
+    );
   }
 
   async function saveProfile() {
@@ -596,7 +666,7 @@ export default function ProfilePage() {
 
     try {
       const existing = new Map(
-        profile.skills.map((item) => [
+        (profile.skills || []).map((item) => [
           getSlug(item.skill),
           item.proficiency,
         ])
@@ -637,6 +707,7 @@ export default function ProfilePage() {
     setSaveError("");
 
     try {
+      // Update existing contact methods.
       for (const method of contacts) {
         const nextValue = (
           draftContacts[String(method.id)] || ""
@@ -655,11 +726,37 @@ export default function ProfilePage() {
         }
       }
 
+      // Create newly added contact methods.
+      for (const method of newContacts) {
+        const value = method.value.trim();
+
+        if (!value) {
+          throw new Error(
+            `Please enter a value for ${contactLabel(
+              method.kind
+            )}, or remove the empty contact method.`
+          );
+        }
+
+        await apiRequest<ContactMethod>(
+          "/api/me/contact-methods/",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              kind: method.kind,
+              value,
+            }),
+          }
+        );
+      }
+
+      // Refresh the saved contact methods.
       const updated = await apiRequest<ContactMethod[]>(
         "/api/me/contact-methods/"
       );
 
       setContacts(updated);
+      setNewContacts([]);
       setActiveModal(null);
     } catch (error) {
       setSaveError(
@@ -689,6 +786,7 @@ export default function ProfilePage() {
       <div className="h-1 bg-[#CC0033]" />
 
       <div className="mx-auto max-w-5xl px-5 py-8 sm:px-8">
+        {/* Navigation */}
         <nav className="mb-10 flex flex-wrap items-center justify-between gap-5 border-b border-gray-200 pb-5">
           <Link
             href="/"
@@ -727,6 +825,7 @@ export default function ProfilePage() {
           </div>
         </nav>
 
+        {/* Heading */}
         <div className="mb-7">
           <h1 className="text-3xl font-bold">
             Your Profile
@@ -772,6 +871,7 @@ export default function ProfilePage() {
 
         {profile && (
           <>
+            {/* Main Profile */}
             <section className="mb-6 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
@@ -806,6 +906,7 @@ export default function ProfilePage() {
               )}
             </section>
 
+            {/* Matching Context */}
             <section className="mb-6 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
               <h2 className="text-lg font-bold">
                 Matching Context
@@ -820,31 +921,38 @@ export default function ProfilePage() {
               <div className="grid gap-4 md:grid-cols-2">
                 <InfoBox
                   title="Skills"
-                  items={profile.skills.map((item) =>
-                    displaySlug(item.skill, catalog.skills)
+                  items={(profile.skills || []).map(
+                    (item) =>
+                      displaySlug(
+                        item.skill,
+                        catalog.skills
+                      )
                   )}
                 />
 
                 <InfoBox
                   title="Roles I Can Contribute To"
-                  items={profile.preferred_roles.map(
-                    (value) =>
-                      displaySlug(value, catalog.roles)
+                  items={(
+                    profile.preferred_roles || []
+                  ).map((value) =>
+                    displaySlug(value, catalog.roles)
                   )}
                 />
 
                 <InfoBox
                   title="Interested Tracks"
-                  items={profile.interests.map((value) =>
-                    displaySlug(value, catalog.interests)
+                  items={(profile.interests || []).map(
+                    (value) =>
+                      displaySlug(value, catalog.interests)
                   )}
                 />
 
                 <InfoBox
                   title="Interested Hackathons"
-                  items={profile.interested_events.map(
-                    (value) =>
-                      displaySlug(value, catalog.events)
+                  items={(
+                    profile.interested_events || []
+                  ).map((value) =>
+                    displaySlug(value, catalog.events)
                   )}
                 />
 
@@ -869,10 +977,13 @@ export default function ProfilePage() {
               </div>
 
               <div className="mt-6 flex justify-end">
-                <EditButton onClick={openMatchingEditor} />
+                <EditButton
+                  onClick={openMatchingEditor}
+                />
               </div>
             </section>
 
+            {/* Contact Details */}
             <section className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
               <h2 className="text-lg font-bold">
                 Contact Details
@@ -904,12 +1015,18 @@ export default function ProfilePage() {
                     className="rounded-lg bg-gray-50 p-4"
                   >
                     <p className="mb-2 text-xs capitalize text-gray-500">
-                      {method.kind}
+                      {contactLabel(method.kind)}
                     </p>
 
                     <p className="break-all text-sm font-semibold">
                       {method.value}
                     </p>
+
+                    {method.is_preferred && (
+                      <span className="mt-2 inline-block rounded-full bg-green-50 px-2 py-1 text-xs text-green-700">
+                        Preferred
+                      </span>
+                    )}
                   </div>
                 ))}
 
@@ -944,6 +1061,7 @@ export default function ProfilePage() {
         </footer>
       </div>
 
+      {/* Edit Profile Modal */}
       {activeModal === "profile" && (
         <Modal
           title="Edit Your Profile"
@@ -1022,6 +1140,7 @@ export default function ProfilePage() {
         </Modal>
       )}
 
+      {/* Edit Matching Modal */}
       {activeModal === "matching" && (
         <Modal
           title="Edit Matching Context"
@@ -1091,6 +1210,7 @@ export default function ProfilePage() {
         </Modal>
       )}
 
+      {/* Edit Contact Methods Modal */}
       {activeModal === "contact" && (
         <Modal
           title="Edit Contact Information"
@@ -1101,38 +1221,106 @@ export default function ProfilePage() {
         >
           <p className="text-sm text-gray-500">
             Your Rutgers login email cannot be
-            changed here. Existing contact
-            methods can be updated.
+            changed here. You can edit existing
+            contact methods or add new ones.
           </p>
 
-          {contacts.length === 0 ? (
-            <p className="rounded-lg bg-gray-50 p-4 text-sm text-gray-600">
-              You don't have any sharing contact
-              methods yet. We'll add the ability
-              to create Discord and portfolio
-              methods next.
-            </p>
-          ) : (
-            contacts.map((method) => (
-              <TextField
-                key={method.id}
-                label={method.kind}
-                value={
-                  draftContacts[String(method.id)] || ""
-                }
-                onChange={(value) =>
-                  setDraftContacts((prev) => ({
-                    ...prev,
-                    [String(method.id)]: value,
-                  }))
-                }
-              />
-            ))
+          {/* Existing methods */}
+          {contacts.length > 0 && (
+            <div className="space-y-4">
+              <h3 className="text-sm font-bold">
+                Existing Contact Methods
+              </h3>
+
+              {contacts.map((method) => (
+                <TextField
+                  key={method.id}
+                  label={contactLabel(method.kind)}
+                  value={
+                    draftContacts[String(method.id)] || ""
+                  }
+                  onChange={(value) =>
+                    setDraftContacts((prev) => ({
+                      ...prev,
+                      [String(method.id)]: value,
+                    }))
+                  }
+                />
+              ))}
+            </div>
           )}
+
+          {/* New methods */}
+          <div className="space-y-4">
+            <h3 className="text-sm font-bold">
+              Add New Contact Methods
+            </h3>
+
+            {newContacts.map((method) => (
+              <div
+                key={method.localId}
+                className="space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-4"
+              >
+                <label className="block text-sm font-semibold">
+                  Contact Type
+
+                  <select
+                    value={method.kind}
+                    onChange={(event) =>
+                      updateNewContact(
+                        method.localId,
+                        { kind: event.target.value }
+                      )
+                    }
+                    className="mt-2 w-full rounded-md border border-gray-300 bg-white px-3 py-2 font-normal"
+                  >
+                    {CONTACT_OPTIONS.map((option) => (
+                      <option
+                        key={option.value}
+                        value={option.value}
+                      >
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <TextField
+                  label="Username or Link"
+                  value={method.value}
+                  onChange={(value) =>
+                    updateNewContact(
+                      method.localId,
+                      { value }
+                    )
+                  }
+                  required
+                />
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    removeNewContact(method.localId)
+                  }
+                  className="text-sm font-semibold text-red-600 hover:underline"
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+
+            <button
+              type="button"
+              onClick={addContactMethod}
+              className="w-full rounded-md border border-dashed border-[#CC0033] bg-[#FFF5F7] px-4 py-3 text-sm font-semibold text-[#CC0033] hover:bg-[#FCE7EC]"
+            >
+              + Add Contact Method
+            </button>
+          </div>
 
           <div className="rounded-lg bg-[#FFF5F7] p-4">
             <p className="text-sm font-semibold text-[#A00028]">
-              🔒 Privacy Reminder
+               Privacy Reminder
             </p>
 
             <p className="mt-1 text-xs text-gray-600">
