@@ -1,8 +1,9 @@
 
 "use client";
 
-import Link from "next/link";
 import { useState, type ReactNode } from "react";
+
+import { Navbar } from "@/components/navbar";
 
 type MatchingContext = {
   skills: string[];
@@ -38,7 +39,7 @@ function Tags({ items }: { items: string[] }) {
       {items.map((item) => (
         <span
           key={item}
-          className="rounded-full bg-[#FCE7EC] px-3 py-1 text-xs font-medium text-[#A00028]"
+          className="rounded-full bg-[var(--color-scarlet-soft)] px-3 py-1 text-xs font-medium text-[var(--color-scarlet-dark)]"
         >
           {item}
         </span>
@@ -73,7 +74,7 @@ function EditButton({
     <button
       type="button"
       onClick={onClick}
-      className="rounded-md bg-[#CC0033] px-5 py-2 text-sm font-medium text-white transition hover:bg-[#A00028]"
+      className="rounded-md bg-[var(--color-scarlet)] px-5 py-2 text-sm font-medium text-white transition hover:bg-[var(--color-scarlet-dark)]"
     >
       Edit
     </button>
@@ -104,7 +105,7 @@ function TextField({
         onChange={(event) => onChange(event.target.value)}
         required={required}
         placeholder={placeholder}
-        className="mt-2 w-full rounded-md border border-gray-300 bg-white px-3 py-2 font-normal outline-none focus:border-[#CC0033]"
+        className="mt-2 w-full rounded-md border border-gray-300 bg-white px-3 py-2 font-normal outline-none focus:border-[var(--color-scarlet)]"
       />
     </label>
   );
@@ -171,7 +172,7 @@ function Modal({
 
             <button
               type="submit"
-              className="rounded-md bg-[#CC0033] px-5 py-2 text-sm font-medium text-white hover:bg-[#A00028]"
+              className="rounded-md bg-[var(--color-scarlet)] px-5 py-2 text-sm font-medium text-white hover:bg-[var(--color-scarlet-dark)]"
             >
               Save Changes
             </button>
@@ -303,52 +304,14 @@ export default function ProfilePage() {
     .toUpperCase();
 
   return (
-    <main className="min-h-screen bg-[#FAFAFA] text-gray-900">
+    <main className="min-h-screen bg-[var(--color-page)] text-gray-900">
       {/* Rutgers scarlet top border */}
-      <div className="h-1 bg-[#CC0033]" />
+      <div className="h-1 bg-[var(--color-scarlet)]" />
 
       <div className="mx-auto max-w-5xl px-5 py-8 sm:px-8">
-        {/* Navigation */}
-        <nav className="mb-10 flex flex-wrap items-center justify-between gap-5 border-b border-gray-200 pb-5">
-          {/* Clickable logo returns to homepage */}
-          <Link
-            href="/"
-            className="flex items-center gap-3"
-          >
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#CC0033] text-lg font-bold text-white">
-              K
-            </div>
-
-            <span className="text-xl font-bold">
-              Knight
-              <span className="text-[#CC0033]">
-                Connect
-              </span>
-            </span>
-          </Link>
-
-          <div className="flex flex-wrap items-center gap-6 text-sm font-medium text-gray-600">
-            <span>Opportunity</span>
-            <span>Post</span>
-
-            {/* Clickable Requests link */}
-            <Link
-              href="/requests"
-              className="transition hover:text-[#CC0033]"
-            >
-              Requests
-            </Link>
-
-            {/* Current page */}
-            <Link
-              href="/profile"
-              aria-current="page"
-              className="border-b-2 border-[#CC0033] pb-1 font-semibold text-[#CC0033]"
-            >
-              Profile
-            </Link>
-          </div>
-        </nav>
+        <div className="mb-10">
+          <Navbar />
+        </div>
 
         {/* Page Heading */}
         <div className="mb-7">
@@ -366,7 +329,7 @@ export default function ProfilePage() {
         <section className="mb-6 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-4">
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#FCE7EC] text-xl font-bold text-[#CC0033]">
+              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--color-scarlet-soft)] text-xl font-bold text-[var(--color-scarlet)]">
                 {initials}
               </div>
 
@@ -428,7 +391,7 @@ export default function ProfilePage() {
               </h3>
 
               <p className="text-sm font-medium">
-                <span className="mr-2 text-[#CC0033]">
+                <span className="mr-2 text-[var(--color-scarlet)]">
                   ●
                 </span>
                 {matching.availability}
@@ -482,8 +445,8 @@ export default function ProfilePage() {
           </div>
 
           {/* Privacy Notice */}
-          <div className="mt-5 rounded-lg border border-[#F4C6D1] bg-[#FFF5F7] p-4">
-            <p className="text-sm font-semibold text-[#A00028]">
+          <div className="mt-5 rounded-lg border border-[var(--color-scarlet-border)] bg-[var(--color-scarlet-surface)] p-4">
+            <p className="text-sm font-semibold text-[var(--color-scarlet-dark)]">
               🔒 Your contact information is private
             </p>
 
@@ -688,8 +651,8 @@ export default function ProfilePage() {
             </p>
           )}
 
-          <div className="rounded-lg bg-[#FFF5F7] p-4">
-            <p className="text-sm font-semibold text-[#A00028]">
+          <div className="rounded-lg bg-[var(--color-scarlet-surface)] p-4">
+            <p className="text-sm font-semibold text-[var(--color-scarlet-dark)]">
               🔒 Privacy Reminder
             </p>
 
