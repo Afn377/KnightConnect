@@ -1,6 +1,7 @@
 
 "use client";
 
+import { Navbar } from "@/components/navbar";
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 
@@ -147,18 +148,7 @@ export default function LoginPage() {
   return (
     <main className="min-h-screen bg-[#f8f8fa] text-gray-900">
       <header className="border-b border-gray-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
-          <a
-            href="/"
-            className="text-2xl font-extrabold tracking-tight text-[#CC0033]"
-          >
-            KnightConnect
-          </a>
-
-          <span className="text-sm font-medium text-gray-500">
-            Rutgers University
-          </span>
-        </div>
+        <Navbar login className="mx-auto max-w-6xl px-6 py-5" />
       </header>
 
       <div className="flex min-h-[calc(100vh-85px)] items-center justify-center px-5 py-12">
