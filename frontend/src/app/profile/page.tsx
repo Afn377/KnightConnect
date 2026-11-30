@@ -1,16 +1,15 @@
-
 "use client";
 
 import Link from "next/link";
-import {
-  useCallback,
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react";
+import EventAvailabilityEditor, {
+  availabilityError,
+  type AvailabilityDraft,
+  type EventOption,
+  type SavedAvailability,
+} from "@/components/EventAvailabilityEditor";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
-const API_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 const YEAR_OPTIONS = [
   { value: "freshman", label: "Freshman" },
@@ -48,7 +47,7 @@ type Profile = {
   major: string | null;
   year: string | null;
   bio: string;
-  availability: string[];
+  event_availability: SavedAvailability[];
   preferred_roles: CatalogValue[];
   interests: CatalogValue[];
   interested_events: CatalogValue[];
@@ -67,15 +66,13 @@ type CatalogItem = {
   name: string;
 };
 
-type CatalogResponse =
-  | CatalogItem[]
-  | { results: CatalogItem[] };
+type CatalogResponse<T = CatalogItem> = T[] | { results: T[] };
 
 type Catalog = {
   skills: CatalogItem[];
   roles: CatalogItem[];
   interests: CatalogItem[];
-  events: CatalogItem[];
+  events: EventOption[];
 };
 
 type ModalType = "profile" | "matching" | "contact" | null;
@@ -93,9 +90,7 @@ function getCookie(name: string): string {
     .split("; ")
     .find((cookie) => cookie.startsWith(`${name}=`));
 
-  return item
-    ? decodeURIComponent(item.split("=").slice(1).join("="))
-    : "";
+  return item ? decodeURIComponent(item.split("=").slice(1).join("=")) : "";
 }
 
 function errorMessage(data: unknown): string {
@@ -124,16 +119,15 @@ function errorMessage(data: unknown): string {
 
 async function apiRequest<T>(
   path: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
 ): Promise<T> {
   const method = (options.method || "GET").toUpperCase();
   const headers = new Headers(options.headers);
 
   if (method !== "GET" && method !== "HEAD") {
-    const csrfResponse = await fetch(
-      `${API_URL}/api/auth/csrf/`,
-      { credentials: "include" }
-    );
+    const csrfResponse = await fetch(`${API_URL}/api/auth/csrf/`, {
+      credentials: "include",
+    });
 
     if (!csrfResponse.ok) {
       throw new Error("Could not get the security token.");
@@ -141,10 +135,7 @@ async function apiRequest<T>(
 
     const csrfData = await csrfResponse.json();
 
-    headers.set(
-      "X-CSRFToken",
-      csrfData.csrf_token || getCookie("csrftoken")
-    );
+    headers.set("X-CSRFToken", csrfData.csrf_token || getCookie("csrftoken"));
   }
 
   if (options.body && !(options.body instanceof FormData)) {
@@ -166,14 +157,12 @@ async function apiRequest<T>(
   return data as T;
 }
 
-function catalogItems(data: CatalogResponse): CatalogItem[] {
+function catalogItems<T>(data: CatalogResponse<T>): T[] {
   if (Array.isArray(data)) return data;
   return Array.isArray(data.results) ? data.results : [];
 }
 
-function getSlug(
-  value: CatalogValue | null | undefined
-): string {
+function getSlug(value: CatalogValue | null | undefined): string {
   if (typeof value === "string") return value;
 
   if (value && typeof value === "object") {
@@ -186,30 +175,17 @@ function getSlug(
 function displayYear(value: string | null): string {
   if (!value) return "Year not added";
 
-  return (
-    YEAR_OPTIONS.find((option) => option.value === value)
-      ?.label || value
-  );
+  return YEAR_OPTIONS.find((option) => option.value === value)?.label || value;
 }
 
-function displaySlug(
-  value: CatalogValue,
-  options: CatalogItem[]
-): string {
+function displaySlug(value: CatalogValue, options: CatalogItem[]): string {
   const slug = getSlug(value);
-  const matching = options.find(
-    (option) => option.slug === slug
-  );
+  const matching = options.find((option) => option.slug === slug);
 
   if (matching) return matching.name;
 
   if (typeof value === "object" && value !== null) {
-    return (
-      value.name ||
-      value.label ||
-      slug.replace(/-/g, " ") ||
-      "Unknown"
-    );
+    return value.name || value.label || slug.replace(/-/g, " ") || "Unknown";
   }
 
   return slug.replace(/-/g, " ") || "Unknown";
@@ -217,8 +193,7 @@ function displaySlug(
 
 function contactLabel(kind: string): string {
   return (
-    CONTACT_OPTIONS.find((item) => item.value === kind)
-      ?.label ||
+    CONTACT_OPTIONS.find((item) => item.value === kind)?.label ||
     kind.replace(/[_-]/g, " ")
   );
 }
@@ -227,9 +202,7 @@ function Tags({ items }: { items: string[] }) {
   return (
     <div className="flex flex-wrap gap-2">
       {items.length === 0 ? (
-        <span className="text-sm text-gray-400">
-          Not added yet
-        </span>
+        <span className="text-sm text-gray-400">Not added yet</span>
       ) : (
         items.map((item, index) => (
           <span
@@ -244,28 +217,16 @@ function Tags({ items }: { items: string[] }) {
   );
 }
 
-function InfoBox({
-  title,
-  items,
-}: {
-  title: string;
-  items: string[];
-}) {
+function InfoBox({ title, items }: { title: string; items: string[] }) {
   return (
     <div className="rounded-lg bg-gray-50 p-4">
-      <h3 className="mb-3 text-sm font-semibold">
-        {title}
-      </h3>
+      <h3 className="mb-3 text-sm font-semibold">{title}</h3>
       <Tags items={items} />
     </div>
   );
 }
 
-function EditButton({
-  onClick,
-}: {
-  onClick: () => void;
-}) {
+function EditButton({ onClick }: { onClick: () => void }) {
   return (
     <button
       type="button"
@@ -322,14 +283,12 @@ function ChoiceGroup({
 
   return (
     <div>
-      <h3 className="mb-3 text-sm font-semibold">
-        {title}
-      </h3>
+      <h3 className="mb-3 text-sm font-semibold">{title}</h3>
 
       {options.length === 0 ? (
         <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-500">
-          No options available yet. The catalog may need
-          to be populated in Django.
+          No options available yet. The catalog may need to be populated in
+          Django.
         </p>
       ) : (
         <div className="grid max-h-40 grid-cols-2 gap-2 overflow-y-auto rounded-lg border border-gray-200 p-3">
@@ -372,10 +331,7 @@ function Modal({
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       onMouseDown={(event) => {
-        if (
-          event.target === event.currentTarget &&
-          !saving
-        ) {
+        if (event.target === event.currentTarget && !saving) {
           onClose();
         }
       }}
@@ -410,10 +366,7 @@ function Modal({
           {children}
 
           {error && (
-            <p
-              role="alert"
-              className="text-sm font-medium text-red-600"
-            >
+            <p role="alert" className="text-sm font-medium text-red-600">
               {error}
             </p>
           )}
@@ -443,13 +396,9 @@ function Modal({
 }
 
 export default function ProfilePage() {
-  const [profile, setProfile] = useState<Profile | null>(
-    null
-  );
+  const [profile, setProfile] = useState<Profile | null>(null);
 
-  const [contacts, setContacts] = useState<ContactMethod[]>(
-    []
-  );
+  const [contacts, setContacts] = useState<ContactMethod[]>([]);
 
   const [catalog, setCatalog] = useState<Catalog>({
     skills: [],
@@ -463,8 +412,7 @@ export default function ProfilePage() {
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const [activeModal, setActiveModal] =
-    useState<ModalType>(null);
+  const [activeModal, setActiveModal] = useState<ModalType>(null);
 
   const [draftProfile, setDraftProfile] = useState({
     display_name: "",
@@ -478,13 +426,14 @@ export default function ProfilePage() {
     roles: [] as string[],
     tracks: [] as string[],
     hackathons: [] as string[],
+    availability: [] as AvailabilityDraft[],
   });
 
-  const [draftContacts, setDraftContacts] =
-    useState<Record<string, string>>({});
+  const [draftContacts, setDraftContacts] = useState<Record<string, string>>(
+    {},
+  );
 
-  const [newContacts, setNewContacts] =
-    useState<NewContact[]>([]);
+  const [newContacts, setNewContacts] = useState<NewContact[]>([]);
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
@@ -504,10 +453,8 @@ export default function ProfilePage() {
         apiRequest<CatalogResponse>("/api/skills/"),
         apiRequest<CatalogResponse>("/api/roles/"),
         apiRequest<CatalogResponse>("/api/interests/"),
-        apiRequest<CatalogResponse>("/api/events/"),
-        apiRequest<ContactMethod[]>(
-          "/api/me/contact-methods/"
-        ),
+        apiRequest<CatalogResponse<EventOption>>("/api/events/"),
+        apiRequest<ContactMethod[]>("/api/me/contact-methods/"),
       ]);
 
       setCatalog({
@@ -533,13 +480,11 @@ export default function ProfilePage() {
         contactsResult.status === "fulfilled" &&
           Array.isArray(contactsResult.value)
           ? contactsResult.value
-          : []
+          : [],
       );
     } catch (error) {
       setPageError(
-        error instanceof Error
-          ? error.message
-          : "Could not load profile."
+        error instanceof Error ? error.message : "Could not load profile.",
       );
     } finally {
       setLoading(false);
@@ -568,13 +513,16 @@ export default function ProfilePage() {
     if (!profile) return;
 
     setDraftMatching({
-      skills: (profile.skills || []).map((item) =>
-        getSlug(item.skill)
-      ),
+      skills: (profile.skills || []).map((item) => getSlug(item.skill)),
       roles: (profile.preferred_roles || []).map(getSlug),
       tracks: (profile.interests || []).map(getSlug),
-      hackathons: (profile.interested_events || []).map(
-        getSlug
+      hackathons: (profile.interested_events || []).map(getSlug),
+      availability: (profile.event_availability ?? []).map(
+        ({ event, full_event, windows }) => ({
+          event: event.slug,
+          full_event,
+          windows,
+        }),
       ),
     });
 
@@ -606,24 +554,17 @@ export default function ProfilePage() {
     ]);
   }
 
-  function updateNewContact(
-    localId: number,
-    changes: Partial<NewContact>
-  ) {
+  function updateNewContact(localId: number, changes: Partial<NewContact>) {
     setNewContacts((previous) =>
       previous.map((method) =>
-        method.localId === localId
-          ? { ...method, ...changes }
-          : method
-      )
+        method.localId === localId ? { ...method, ...changes } : method,
+      ),
     );
   }
 
   function removeNewContact(localId: number) {
     setNewContacts((previous) =>
-      previous.filter(
-        (method) => method.localId !== localId
-      )
+      previous.filter((method) => method.localId !== localId),
     );
   }
 
@@ -632,26 +573,21 @@ export default function ProfilePage() {
     setSaveError("");
 
     try {
-      const updated = await apiRequest<Profile>(
-        "/api/me/",
-        {
-          method: "PATCH",
-          body: JSON.stringify({
-            display_name: draftProfile.display_name.trim(),
-            major: draftProfile.major.trim(),
-            year: draftProfile.year,
-            bio: draftProfile.bio.trim(),
-          }),
-        }
-      );
+      const updated = await apiRequest<Profile>("/api/me/", {
+        method: "PATCH",
+        body: JSON.stringify({
+          display_name: draftProfile.display_name.trim(),
+          major: draftProfile.major.trim(),
+          year: draftProfile.year,
+          bio: draftProfile.bio.trim(),
+        }),
+      });
 
       setProfile(updated);
       setActiveModal(null);
     } catch (error) {
       setSaveError(
-        error instanceof Error
-          ? error.message
-          : "Could not save profile."
+        error instanceof Error ? error.message : "Could not save profile.",
       );
     } finally {
       setSaving(false);
@@ -659,7 +595,21 @@ export default function ProfilePage() {
   }
 
   async function saveMatching() {
-    if (!profile) return;
+    if (!profile || saving) return;
+
+    const availability = draftMatching.hackathons.map((event) => {
+      const entry = draftMatching.availability.find(
+        (item) => item.event === event,
+      );
+      return entry && !entry.full_event
+        ? entry
+        : { event, full_event: true, windows: [] };
+    });
+    const error = availabilityError(availability, catalog.events);
+    if (error) {
+      setSaveError(error);
+      return;
+    }
 
     setSaving(true);
     setSaveError("");
@@ -669,25 +619,21 @@ export default function ProfilePage() {
         (profile.skills || []).map((item) => [
           getSlug(item.skill),
           item.proficiency,
-        ])
+        ]),
       );
 
-      const updated = await apiRequest<Profile>(
-        "/api/me/",
-        {
-          method: "PATCH",
-          body: JSON.stringify({
-            skills: draftMatching.skills.map((skill) => ({
-              skill,
-              proficiency:
-                existing.get(skill) || "beginner",
-            })),
-            preferred_roles: draftMatching.roles,
-            interests: draftMatching.tracks,
-            interested_events: draftMatching.hackathons,
-          }),
-        }
-      );
+      const updated = await apiRequest<Profile>("/api/me/", {
+        method: "PATCH",
+        body: JSON.stringify({
+          skills: draftMatching.skills.map((skill) => ({
+            skill,
+            proficiency: existing.get(skill) || "beginner",
+          })),
+          preferred_roles: draftMatching.roles,
+          interests: draftMatching.tracks,
+          event_availability: availability,
+        }),
+      });
 
       setProfile(updated);
       setActiveModal(null);
@@ -695,7 +641,7 @@ export default function ProfilePage() {
       setSaveError(
         error instanceof Error
           ? error.message
-          : "Could not save matching information."
+          : "Could not save matching information.",
       );
     } finally {
       setSaving(false);
@@ -709,20 +655,15 @@ export default function ProfilePage() {
     try {
       // Update existing contact methods.
       for (const method of contacts) {
-        const nextValue = (
-          draftContacts[String(method.id)] || ""
-        ).trim();
+        const nextValue = (draftContacts[String(method.id)] || "").trim();
 
         if (nextValue !== method.value) {
-          await apiRequest(
-            `/api/me/contact-methods/${method.id}/`,
-            {
-              method: "PATCH",
-              body: JSON.stringify({
-                value: nextValue,
-              }),
-            }
-          );
+          await apiRequest(`/api/me/contact-methods/${method.id}/`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              value: nextValue,
+            }),
+          });
         }
       }
 
@@ -733,26 +674,23 @@ export default function ProfilePage() {
         if (!value) {
           throw new Error(
             `Please enter a value for ${contactLabel(
-              method.kind
-            )}, or remove the empty contact method.`
+              method.kind,
+            )}, or remove the empty contact method.`,
           );
         }
 
-        await apiRequest<ContactMethod>(
-          "/api/me/contact-methods/",
-          {
-            method: "POST",
-            body: JSON.stringify({
-              kind: method.kind,
-              value,
-            }),
-          }
-        );
+        await apiRequest<ContactMethod>("/api/me/contact-methods/", {
+          method: "POST",
+          body: JSON.stringify({
+            kind: method.kind,
+            value,
+          }),
+        });
       }
 
       // Refresh the saved contact methods.
       const updated = await apiRequest<ContactMethod[]>(
-        "/api/me/contact-methods/"
+        "/api/me/contact-methods/",
       );
 
       setContacts(updated);
@@ -762,15 +700,14 @@ export default function ProfilePage() {
       setSaveError(
         error instanceof Error
           ? error.message
-          : "Could not save contact details."
+          : "Could not save contact details.",
       );
     } finally {
       setSaving(false);
     }
   }
 
-  const name =
-    profile?.display_name || "Rutgers Student";
+  const name = profile?.display_name || "Rutgers Student";
 
   const initials =
     name
@@ -788,19 +725,14 @@ export default function ProfilePage() {
       <div className="mx-auto max-w-5xl px-5 py-8 sm:px-8">
         {/* Navigation */}
         <nav className="mb-10 flex flex-wrap items-center justify-between gap-5 border-b border-gray-200 pb-5">
-          <Link
-            href="/"
-            className="flex items-center gap-3"
-          >
+          <Link href="/" className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#CC0033] text-lg font-bold text-white">
               K
             </div>
 
             <span className="text-xl font-bold">
               Knight
-              <span className="text-[#CC0033]">
-                Connect
-              </span>
+              <span className="text-[#CC0033]">Connect</span>
             </span>
           </Link>
 
@@ -808,10 +740,7 @@ export default function ProfilePage() {
             <span>Opportunity</span>
             <span>Post</span>
 
-            <Link
-              href="/requests"
-              className="hover:text-[#CC0033]"
-            >
+            <Link href="/requests" className="hover:text-[#CC0033]">
               Requests
             </Link>
 
@@ -827,13 +756,11 @@ export default function ProfilePage() {
 
         {/* Heading */}
         <div className="mb-7">
-          <h1 className="text-3xl font-bold">
-            Your Profile
-          </h1>
+          <h1 className="text-3xl font-bold">Your Profile</h1>
 
           <p className="mt-2 text-sm text-gray-500">
-            Review the information KnightConnect uses
-            to match you with hackathon teammates.
+            Review the information KnightConnect uses to match you with
+            hackathon teammates.
           </p>
         </div>
 
@@ -850,10 +777,7 @@ export default function ProfilePage() {
           >
             {pageError}
 
-            <Link
-              href="/login"
-              className="ml-2 font-bold underline"
-            >
+            <Link href="/login" className="ml-2 font-bold underline">
               Login
             </Link>
           </div>
@@ -880,9 +804,7 @@ export default function ProfilePage() {
                   </div>
 
                   <div>
-                    <h2 className="text-lg font-bold">
-                      {name}
-                    </h2>
+                    <h2 className="text-lg font-bold">{name}</h2>
 
                     <p className="mt-1 text-sm text-gray-500">
                       {profile.major || "Major not added"}
@@ -900,98 +822,69 @@ export default function ProfilePage() {
               </div>
 
               {profile.bio && (
-                <p className="mt-5 text-sm text-gray-600">
-                  {profile.bio}
-                </p>
+                <p className="mt-5 text-sm text-gray-600">{profile.bio}</p>
               )}
             </section>
 
             {/* Matching Context */}
             <section className="mb-6 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-              <h2 className="text-lg font-bold">
-                Matching Context
-              </h2>
+              <h2 className="text-lg font-bold">Matching Context</h2>
 
               <p className="mb-6 mt-1 text-sm text-gray-500">
-                This information is visible to potential
-                teammates and helps them understand how
-                you can contribute to a hackathon.
+                This information is visible to potential teammates and helps
+                them understand how you can contribute to a hackathon.
               </p>
 
               <div className="grid gap-4 md:grid-cols-2">
                 <InfoBox
                   title="Skills"
-                  items={(profile.skills || []).map(
-                    (item) =>
-                      displaySlug(
-                        item.skill,
-                        catalog.skills
-                      )
+                  items={(profile.skills || []).map((item) =>
+                    displaySlug(item.skill, catalog.skills),
                   )}
                 />
 
                 <InfoBox
                   title="Roles I Can Contribute To"
-                  items={(
-                    profile.preferred_roles || []
-                  ).map((value) =>
-                    displaySlug(value, catalog.roles)
+                  items={(profile.preferred_roles || []).map((value) =>
+                    displaySlug(value, catalog.roles),
                   )}
                 />
 
                 <InfoBox
                   title="Interested Tracks"
-                  items={(profile.interests || []).map(
-                    (value) =>
-                      displaySlug(value, catalog.interests)
+                  items={(profile.interests || []).map((value) =>
+                    displaySlug(value, catalog.interests),
                   )}
                 />
 
                 <InfoBox
                   title="Interested Hackathons"
-                  items={(
-                    profile.interested_events || []
-                  ).map((value) =>
-                    displaySlug(value, catalog.events)
+                  items={(profile.interested_events || []).map((value) =>
+                    displaySlug(value, catalog.events),
                   )}
                 />
 
-                <div className="rounded-lg bg-gray-50 p-4">
-                  <h3 className="mb-3 text-sm font-semibold">
-                    Event Availability
-                  </h3>
-
-                  {profile.availability?.length ? (
-                    <Tags items={profile.availability} />
-                  ) : (
-                    <p className="text-sm text-gray-400">
-                      Not specified
-                    </p>
+                <InfoBox
+                  title="Event Availability"
+                  items={(profile.event_availability ?? []).map(
+                    ({ event, full_event }) =>
+                      `${event.name} · ${full_event ? "Full event" : "Partial availability"}`,
                   )}
-
-                  <p className="mt-2 text-xs text-gray-500">
-                    Your availability is shown to
-                    teammates considering you for an event.
-                  </p>
-                </div>
+                />
               </div>
 
               <div className="mt-6 flex justify-end">
-                <EditButton
-                  onClick={openMatchingEditor}
-                />
+                <EditButton onClick={openMatchingEditor} />
               </div>
             </section>
 
             {/* Contact Details */}
             <section className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-              <h2 className="text-lg font-bold">
-                Contact Details
-              </h2>
+              <h2 className="text-lg font-bold">Contact Details</h2>
 
               <p className="mb-6 mt-1 text-sm text-gray-500">
-                These details stay private until a
-                connection request is accepted.
+                These details stay private until a connection request is
+                accepted.
               </p>
 
               <div className="grid gap-4 md:grid-cols-3">
@@ -1010,10 +903,7 @@ export default function ProfilePage() {
                 </div>
 
                 {contacts.map((method) => (
-                  <div
-                    key={method.id}
-                    className="rounded-lg bg-gray-50 p-4"
-                  >
+                  <div key={method.id} className="rounded-lg bg-gray-50 p-4">
                     <p className="mb-2 text-xs capitalize text-gray-500">
                       {contactLabel(method.kind)}
                     </p>
@@ -1043,8 +933,7 @@ export default function ProfilePage() {
                 </p>
 
                 <p className="mt-1 text-xs text-gray-600">
-                  Contact methods are shared with
-                  another student only after a
+                  Contact methods are shared with another student only after a
                   connection request is accepted.
                 </p>
               </div>
@@ -1095,7 +984,6 @@ export default function ProfilePage() {
 
           <label className="block text-sm font-semibold">
             Year
-
             <select
               value={draftProfile.year}
               onChange={(event) =>
@@ -1106,15 +994,10 @@ export default function ProfilePage() {
               }
               className="mt-2 w-full rounded-md border border-gray-300 bg-white px-3 py-2 font-normal"
             >
-              <option value="">
-                Select your year
-              </option>
+              <option value="">Select your year</option>
 
               {YEAR_OPTIONS.map((option) => (
-                <option
-                  key={option.value}
-                  value={option.value}
-                >
+                <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
               ))}
@@ -1123,7 +1006,6 @@ export default function ProfilePage() {
 
           <label className="block text-sm font-semibold">
             Bio
-
             <textarea
               value={draftProfile.bio}
               onChange={(event) =>
@@ -1150,8 +1032,8 @@ export default function ProfilePage() {
           error={saveError}
         >
           <p className="text-sm text-gray-500">
-            Select the skills, roles, tracks,
-            and hackathons you're interested in.
+            Select the skills, roles, tracks, and hackathons you're interested
+            in.
           </p>
 
           <ChoiceGroup
@@ -1202,11 +1084,25 @@ export default function ProfilePage() {
             }
           />
 
-          <p className="text-xs text-gray-500">
-            Event availability will be connected
-            separately after we confirm the
-            backend's supported options.
-          </p>
+          <EventAvailabilityEditor
+            events={catalog.events.filter(({ slug }) =>
+              draftMatching.hackathons.includes(slug),
+            )}
+            availability={draftMatching.availability}
+            disabled={saving}
+            onChange={(entry) => {
+              setSaveError("");
+              setDraftMatching((prev) => ({
+                ...prev,
+                availability: [
+                  ...prev.availability.filter(
+                    ({ event }) => event !== entry.event,
+                  ),
+                  entry,
+                ],
+              }));
+            }}
+          />
         </Modal>
       )}
 
@@ -1220,25 +1116,20 @@ export default function ProfilePage() {
           error={saveError}
         >
           <p className="text-sm text-gray-500">
-            Your Rutgers login email cannot be
-            changed here. You can edit existing
-            contact methods or add new ones.
+            Your Rutgers login email cannot be changed here. You can edit
+            existing contact methods or add new ones.
           </p>
 
           {/* Existing methods */}
           {contacts.length > 0 && (
             <div className="space-y-4">
-              <h3 className="text-sm font-bold">
-                Existing Contact Methods
-              </h3>
+              <h3 className="text-sm font-bold">Existing Contact Methods</h3>
 
               {contacts.map((method) => (
                 <TextField
                   key={method.id}
                   label={contactLabel(method.kind)}
-                  value={
-                    draftContacts[String(method.id)] || ""
-                  }
+                  value={draftContacts[String(method.id)] || ""}
                   onChange={(value) =>
                     setDraftContacts((prev) => ({
                       ...prev,
@@ -1252,9 +1143,7 @@ export default function ProfilePage() {
 
           {/* New methods */}
           <div className="space-y-4">
-            <h3 className="text-sm font-bold">
-              Add New Contact Methods
-            </h3>
+            <h3 className="text-sm font-bold">Add New Contact Methods</h3>
 
             {newContacts.map((method) => (
               <div
@@ -1263,22 +1152,17 @@ export default function ProfilePage() {
               >
                 <label className="block text-sm font-semibold">
                   Contact Type
-
                   <select
                     value={method.kind}
                     onChange={(event) =>
-                      updateNewContact(
-                        method.localId,
-                        { kind: event.target.value }
-                      )
+                      updateNewContact(method.localId, {
+                        kind: event.target.value,
+                      })
                     }
                     className="mt-2 w-full rounded-md border border-gray-300 bg-white px-3 py-2 font-normal"
                   >
                     {CONTACT_OPTIONS.map((option) => (
-                      <option
-                        key={option.value}
-                        value={option.value}
-                      >
+                      <option key={option.value} value={option.value}>
                         {option.label}
                       </option>
                     ))}
@@ -1289,19 +1173,14 @@ export default function ProfilePage() {
                   label="Username or Link"
                   value={method.value}
                   onChange={(value) =>
-                    updateNewContact(
-                      method.localId,
-                      { value }
-                    )
+                    updateNewContact(method.localId, { value })
                   }
                   required
                 />
 
                 <button
                   type="button"
-                  onClick={() =>
-                    removeNewContact(method.localId)
-                  }
+                  onClick={() => removeNewContact(method.localId)}
                   className="text-sm font-semibold text-red-600 hover:underline"
                 >
                   Remove
@@ -1320,12 +1199,12 @@ export default function ProfilePage() {
 
           <div className="rounded-lg bg-[#FFF5F7] p-4">
             <p className="text-sm font-semibold text-[#A00028]">
-               Privacy Reminder
+              Privacy Reminder
             </p>
 
             <p className="mt-1 text-xs text-gray-600">
-              Sharing contact details are only
-              revealed after a connection is accepted.
+              Sharing contact details are only revealed after a connection is
+              accepted.
             </p>
           </div>
         </Modal>
