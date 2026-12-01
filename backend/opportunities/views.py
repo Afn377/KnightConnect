@@ -12,7 +12,7 @@ from core.exceptions import Conflict
 from matching.engine import describe_matches
 
 from .models import Opportunity
-from .queries import browsable_by, effective_status_filter, status_counts, viewable_by, with_details
+from .queries import browsable_by, effective_status_filter, status_counts, viewable_by, with_details, with_match_fields
 from .serializers import OpportunitySerializer, TeamMemberSerializer
 from .services import close_opportunity, delete_opportunity, publish_opportunity
 
@@ -66,7 +66,7 @@ class OpportunityListView(generics.ListCreateAPIView):
         if event_status := params.get("status"):
             queryset = queryset.filter(event__in=Event.objects.with_status(event_status))
 
-        return with_details(queryset.distinct().order_by("-created_at"))
+        return queryset.distinct().order_by("-created_at", "-pk")
 
     def list(self, request, *args, **kwargs):
         sort = request.query_params.get("sort", "best_match")
@@ -75,12 +75,18 @@ class OpportunityListView(generics.ListCreateAPIView):
         queryset = self.filter_queryset(self.get_queryset())
 
         if sort == "best_match":
-            # Scoring happens in Python, so rank the whole result set before paging.
-            opportunities = describe_matches(list(queryset), request.user)
+            opportunities = describe_matches(list(with_match_fields(queryset)), request.user)
             opportunities.sort(key=lambda o: o.match["score"] if o.match else -1, reverse=True)
-            page = self.paginate_queryset(opportunities)
+            ranked_page = self.paginate_queryset(opportunities)
+            cards = with_details(queryset).in_bulk([item.pk for item in ranked_page])
+            page = []
+            for item in ranked_page:
+                if item.pk in cards:
+                    card = cards[item.pk]
+                    card.match = item.match
+                    page.append(card)
         else:
-            page = describe_matches(self.paginate_queryset(queryset), request.user)
+            page = describe_matches(self.paginate_queryset(with_details(queryset)), request.user)
 
         return self.get_paginated_response(self.get_serializer(page, many=True).data)
 

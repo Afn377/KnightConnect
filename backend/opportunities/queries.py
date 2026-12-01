@@ -2,6 +2,7 @@ from django.db.models import Count, Prefetch, Q
 from django.utils import timezone
 
 from accounts.models import User
+from catalog.models import Interest
 
 from .models import Opportunity, OpportunityRole, OpportunitySkill
 
@@ -15,6 +16,28 @@ def with_details(queryset):
         accepted_count=Count("connection_requests", filter=Q(connection_requests__status="accepted"), distinct=True),
     ).prefetch_related(
         "interests",
+        Prefetch("roles", queryset=roles),
+        Prefetch("opportunity_skills", queryset=skills),
+    )
+
+
+def with_match_fields(queryset):
+    """Load the fields and relations used by the matching engine."""
+    roles = OpportunityRole.objects.select_related("role").only(
+        "opportunity_id", "role_id", "role__name"
+    ).order_by("role__name")
+    skills = OpportunitySkill.objects.select_related("skill").only(
+        "opportunity_id", "skill_id", "skill__name", "requirement_type"
+    ).order_by("skill__name")
+    return queryset.select_related("event").only(
+        "owner_id", "event_id", "event__name", "event__starts_at", "event__ends_at",
+        "team_capacity", "availability", "commitment", "event_availability",
+    ).annotate(
+        accepted_count=Count(
+            "connection_requests", filter=Q(connection_requests__status="accepted"), distinct=True
+        )
+    ).prefetch_related(
+        Prefetch("interests", queryset=Interest.objects.only("name")),
         Prefetch("roles", queryset=roles),
         Prefetch("opportunity_skills", queryset=skills),
     )

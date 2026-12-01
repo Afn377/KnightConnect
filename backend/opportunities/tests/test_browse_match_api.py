@@ -68,6 +68,16 @@ class BrowseMatchTests(APITestCase):
         self.assertEqual([item["title"] for item in self.results()], ["Good fit", "Newer but weaker"])
         self.assertEqual([item["title"] for item in self.results(sort="best_match")], ["Good fit", "Newer but weaker"])
 
+    def test_best_match_and_newest_return_the_same_card_data(self):
+        self.post("Good fit", good_fit=True)
+        self.post("Newer but weaker", good_fit=False)
+        make_opportunity(owner=self.viewer)
+
+        best_match = {item["id"]: item for item in self.results(sort="best_match")}
+        newest = {item["id"]: item for item in self.results(sort="newest")}
+
+        self.assertEqual(best_match, newest)
+
     def test_best_match_sort_pages_correctly(self):
         for index in range(25):
             self.post(f"Weak {index}", good_fit=False)

@@ -3,9 +3,9 @@
 
 import { Navbar } from "@/components/navbar";
 import { getInitials, RequestCard } from "@/components/request-card";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
-const API_URL = "http://localhost:8000";
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 type Tab = "received" | "sent" | "history";
 
@@ -59,12 +59,10 @@ type ConnectionRequest = {
 };
 
 type RequestsResponse = {
-  results?: ConnectionRequest[];
-  counts?: {
-    sent: number;
-    received: number;
-    history: number;
-  };
+  results: ConnectionRequest[];
+  counts: Record<Tab, number>;
+  previous: string | null;
+  next: string | null;
 };
 
 function getCookie(name: string): string {
@@ -141,10 +139,6 @@ function statusLabel(status: string): string {
   return readable(status);
 }
 
-function isHistory(status: string): boolean {
-  return status !== "pending" && status !== "accepted";
-}
-
 function otherStudent(request: ConnectionRequest): Student | null {
   return request.direction === "incoming"
     ? request.sender
@@ -199,62 +193,68 @@ function getContacts(
 }
 
 export default function RequestsPage() {
-  const [requests, setRequests] = useState<ConnectionRequest[]>([]);
   const [activeTab, setActiveTab] = useState<Tab>("received");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [page, setPage] = useState(1);
+  const [revision, setRevision] = useState(0);
+  const [result, setResult] = useState<{ key: string; data?: RequestsResponse; error?: string }>();
+  const [counts, setCounts] = useState<RequestsResponse["counts"]>();
+  const [actionError, setActionError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [selectedContact, setSelectedContact] = useState<ConnectionRequest | null>(null);
 
-  const [selectedContact, setSelectedContact] =
-    useState<ConnectionRequest | null>(null);
-
-  const loadRequests = useCallback(async () => {
-    try {
-      setError("");
-
-      const response = await fetch(
-        `${API_URL}/api/requests/`,
-        {
-          credentials: "include",
-          cache: "no-store",
-        }
-      );
-
-      if (!response.ok) {
-        if (
-          response.status === 401 ||
-          response.status === 403
-        ) {
-          throw new Error(
-            "Please log in to view your connection requests."
-          );
-        }
-
-        throw new Error(await getErrorMessage(response));
-      }
-
-      const data: RequestsResponse | ConnectionRequest[] =
-        await response.json();
-
-      const items = Array.isArray(data)
-        ? data
-        : data.results || [];
-
-      setRequests(items);
-    } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "Could not load requests."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const key = `${activeTab}:${page}:${revision}`;
+  const current = result?.key === key ? result : undefined;
+  const loading = !current;
+  const visibleRequests = current?.data?.results ?? [];
+  const error = actionError || current?.error;
 
   useEffect(() => {
+    const controller = new AbortController();
+    const query = new URLSearchParams({
+      page: String(page),
+      status: activeTab === "history" ? "declined,cancelled,expired" : "pending,accepted",
+    });
+    if (activeTab !== "history") query.set("box", activeTab === "sent" ? "outgoing" : "incoming");
+
+    async function loadRequests() {
+      try {
+        const response = await fetch(`${API_URL}/api/requests/?${query}`, {
+          credentials: "include",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        // DRF returns 404 when an action empties the last page.
+        if (response.status === 404 && page > 1) {
+          setPage(page - 1);
+          return;
+        }
+        if (response.status === 401 || response.status === 403) {
+          throw new Error("Please log in to view your connection requests.");
+        }
+        if (!response.ok) throw new Error(await getErrorMessage(response));
+
+        const data: RequestsResponse = await response.json();
+        if (controller.signal.aborted) return;
+        setCounts(data.counts);
+        setResult({ key, data });
+      } catch (caught) {
+        if (controller.signal.aborted) return;
+        setResult({
+          key,
+          error: caught instanceof Error ? caught.message : "Could not load requests.",
+        });
+      }
+    }
+
     void loadRequests();
-  }, [loadRequests]);
+    return () => controller.abort();
+  }, [activeTab, key, page]);
+
+  function refreshRequests() {
+    setActionError("");
+    setRevision((value) => value + 1);
+  }
 
   async function handleAction(
     id: string,
@@ -263,7 +263,7 @@ export default function RequestsPage() {
     if (busyId) return;
 
     setBusyId(id);
-    setError("");
+    setActionError("");
 
     try {
       await getCsrfToken();
@@ -283,9 +283,9 @@ export default function RequestsPage() {
         throw new Error(await getErrorMessage(response));
       }
 
-      await loadRequests();
+      refreshRequests();
     } catch (caught) {
-      setError(
+      setActionError(
         caught instanceof Error
           ? caught.message
           : "Could not update the request."
@@ -294,29 +294,6 @@ export default function RequestsPage() {
       setBusyId(null);
     }
   }
-
-  const received = requests.filter(
-    (request) =>
-      request.direction === "incoming" &&
-      !isHistory(request.status)
-  );
-
-  const sent = requests.filter(
-    (request) =>
-      request.direction === "outgoing" &&
-      !isHistory(request.status)
-  );
-
-  const history = requests.filter((request) =>
-    isHistory(request.status)
-  );
-
-  const visibleRequests =
-    activeTab === "received"
-      ? received
-      : activeTab === "sent"
-        ? sent
-        : history;
 
   const selectedStudent = selectedContact
     ? otherStudent(selectedContact)
@@ -359,10 +336,7 @@ export default function RequestsPage() {
 
             <button
               type="button"
-              onClick={() => {
-                setLoading(true);
-                void loadRequests();
-              }}
+              onClick={refreshRequests}
               className="mt-2 font-semibold underline"
             >
               Try again
@@ -378,23 +352,29 @@ export default function RequestsPage() {
         >
           {(
             [
-              ["sent", `Sent (${sent.length})`],
-              ["received", `Received (${received.length})`],
-              ["history", `History (${history.length})`],
+              ["sent", "Sent"],
+              ["received", "Received"],
+              ["history", "History"],
             ] as const
           ).map(([tab, label]) => (
             <button
               key={tab}
               type="button"
               aria-pressed={activeTab === tab}
-              onClick={() => setActiveTab(tab)}
+              onClick={() => {
+                if (activeTab === tab) return;
+                setActionError("");
+                setActiveTab(tab);
+                setPage(1);
+                setRevision((value) => value + 1);
+              }}
               className={`px-3 py-2 text-sm font-medium transition ${
                 activeTab === tab
                   ? "bg-(--color-scarlet) text-white"
                   : "text-gray-700 hover:bg-gray-100"
               }`}
             >
-              {label}
+              {label}{counts ? ` (${counts[tab]})` : ""}
             </button>
           ))}
         </div>
@@ -451,10 +431,21 @@ export default function RequestsPage() {
                 );
               })}
             </div>
-          ) : (
+          ) : current?.error ? null : (
             <p className="rounded-lg border border-dashed border-gray-300 bg-white p-5 text-sm text-gray-600">
               No requests in this category.
             </p>
+          )}
+          {current?.data && (current.data.previous || current.data.next) && (
+            <nav aria-label="Request pages" className="mt-5 flex items-center justify-end gap-3 text-sm">
+              <button type="button" disabled={!current.data.previous}
+                onClick={() => setPage(page - 1)}
+                className="rounded-md border border-gray-300 px-3 py-2 disabled:opacity-50">Previous</button>
+              <span>Page {page}</span>
+              <button type="button" disabled={!current.data.next}
+                onClick={() => setPage(page + 1)}
+                className="rounded-md border border-gray-300 px-3 py-2 disabled:opacity-50">Next</button>
+            </nav>
           )}
         </section>
 

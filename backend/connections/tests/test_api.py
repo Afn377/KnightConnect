@@ -211,6 +211,31 @@ class ListRequestsTests(RequestFixtures, APITestCase):
     def test_filters_by_status(self):
         self.assertEqual(self.ids(status="pending"), [str(self.incoming.id)])
 
+    def test_request_tabs_paginate_independently_and_update_after_actions(self):
+        sent = self.make_request(kind="invite", sender=self.owner, recipient=self.student)
+        received = {"box": "incoming", "status": "pending,accepted"}
+        outgoing = {"box": "outgoing", "status": "pending,accepted"}
+        for _ in range(20):
+            self.make_request(sender=make_user())
+
+        self.assertNotIn(str(sent.id), self.ids())
+        self.assertEqual(self.ids(**outgoing), [str(sent.id)])
+        body = self.client.get(self.url, received).json()
+        self.assertEqual(body["counts"], {"sent": 1, "received": 21, "history": 1})
+        self.assertIsNotNone(body["next"])
+        self.assertEqual(self.ids(**received, page=2), [str(self.incoming.id)])
+
+        self.assertEqual(self.client.post(f"{self.url}{self.incoming.id}/decline/").status_code, 200)
+        self.assertEqual(self.client.get(self.url, {**received, "page": 2}).status_code, 404)
+        self.assertEqual(self.client.post(f"{self.url}{sent.id}/cancel/").status_code, 200)
+        self.assertEqual(self.ids(**outgoing), [])
+        history = self.client.get(self.url, {"status": "declined,cancelled,expired"}).json()
+        self.assertEqual(history["counts"], {"sent": 0, "received": 20, "history": 3})
+        self.assertEqual(
+            {item["id"] for item in history["results"]},
+            {str(self.incoming.id), str(self.outgoing.id), str(sent.id)},
+        )
+
     def test_marks_direction_from_my_side(self):
         results = self.client.get(self.url).json()["results"]
 
