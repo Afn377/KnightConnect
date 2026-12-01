@@ -60,7 +60,7 @@ export default function Home() {
               Explore Opportunities
             </h3>
             <p className="mt-2 text-sm text-gray-500">
-              Discover hackathons and projects
+              Discover hackathon teams
               you can join.
             </p>
           </div>

@@ -7,11 +7,6 @@ import { Navbar } from "@/components/navbar";
 import { OpportunityCard, type CatalogEvent, type CatalogItem, type Opportunity } from "./opportunity-card";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-const tabs = [
-  { value: "", name: "All Opportunities" },
-  { value: "hackathon", name: "Hackathons" },
-  { value: "project", name: "Projects" },
-];
 const selectClass = "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-normal focus-visible:outline-2 focus-visible:outline-(--color-scarlet)";
 const filterKeys = ["location", "status", "event", "skill"] as const;
 
@@ -57,7 +52,9 @@ function Browse() {
 
   useEffect(() => {
     const controller = new AbortController();
-    readApi<Results>(`opportunities/?${query}`, controller.signal)
+    const filters = new URLSearchParams(query);
+    filters.set("type", "hackathon");
+    readApi<Results>(`opportunities/?${filters}`, controller.signal)
       .then((data) => {
         if (!controller.signal.aborted) setResponse({ key: requestKey, data });
       })
@@ -95,7 +92,6 @@ function Browse() {
   const current = response?.key === requestKey ? response : undefined;
   const data = current?.data;
   const page = Number(params.get("page") || 1);
-  const selectedType = params.get("type") || "";
   const location = params.get("location") || "";
   const status = params.get("status") || "";
   const selectedEvent = params.get("event") || "";
@@ -103,15 +99,6 @@ function Browse() {
 
   return (
     <>
-      <div role="group" aria-label="Opportunity type" className="mb-5 grid w-full max-w-lg grid-cols-3 overflow-hidden rounded-md border border-gray-300 bg-white">
-        {tabs.map(({ value, name }) => (
-          <button key={value} type="button" aria-pressed={selectedType === value}
-            onClick={() => update({ type: value })}
-            className={`px-2 py-2.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px] ${selectedType === value ? "bg-(--color-scarlet) text-white" : "text-gray-700 hover:bg-gray-100"}`}>
-            {name}
-          </button>
-        ))}
-      </div>
       <div className="grid items-start gap-5 lg:grid-cols-[13rem_minmax(0,1fr)]">
         <aside aria-label="Filters" className="grid gap-3 rounded-lg bg-gray-100 p-3.5">
           <h2 className="font-bold">Filters</h2>
@@ -164,12 +151,13 @@ function Browse() {
               <div className="grid gap-3 md:grid-cols-2">
                 {data.results.map((opportunity) => (
                   <OpportunityCard key={opportunity.id} opportunity={opportunity}
-                    event={events.find(({ slug }) => slug === opportunity.event?.slug)} />
+                    event={events.find(({ slug }) => slug === opportunity.event?.slug)}
+                    detailsHref={`/opportunities/${opportunity.id}${query ? `?browse=${encodeURIComponent(query)}` : ""}`} />
                 ))}
               </div>
             ) : (
               <p className="rounded-lg border border-dashed border-gray-300 bg-white p-5 text-sm text-gray-600">
-                No opportunities match these filters.
+                No hackathon opportunities match these filters.
               </p>
             )
           )}
@@ -196,7 +184,7 @@ export default function OpportunitiesPage() {
       <div className="mx-auto max-w-6xl px-5 py-8 sm:px-8">
         <header className="mb-5">
           <h1 className="text-2xl font-bold">Find Opportunities</h1>
-          <p className="mt-1 text-sm text-gray-600">Find teammates for hackathons, projects, and more.</p>
+          <p className="mt-1 text-sm text-gray-600">Find teammates for upcoming and ongoing hackathons.</p>
         </header>
         <Suspense fallback={<p role="status" className="text-sm">Loading opportunities…</p>}>
           <Browse />

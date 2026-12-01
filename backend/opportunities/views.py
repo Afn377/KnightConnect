@@ -101,6 +101,11 @@ class OpportunityDetailView(generics.RetrieveUpdateAPIView):
     def get_queryset(self):
         return with_details(viewable_by(self.request.user))
 
+    def retrieve(self, request, *args, **kwargs):
+        opportunity = self.get_object()
+        describe_matches([opportunity], request.user)
+        return Response(self.get_serializer(opportunity).data)
+
     def update(self, request, *args, **kwargs):
         opportunity = self.get_object()
         if opportunity.owner_id != request.user.id:

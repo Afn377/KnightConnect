@@ -131,7 +131,7 @@ class OpportunitySerializer(serializers.ModelSerializer):
         return 1 + self._count(obj, "accepted_count", "accepted")
 
     def get_match(self, obj):
-        """Set by browse: how well the post fits the viewer and why."""
+        """How well the post fits the viewer and why, when calculated."""
         return getattr(obj, "match", None)
 
     def get_spots_remaining(self, obj):

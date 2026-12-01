@@ -1,4 +1,6 @@
-import { CalendarDays, Puzzle, UserRound } from "lucide-react";
+import Link from "next/link";
+import { CalendarDays, Puzzle } from "lucide-react";
+import { OpportunityPoster, type Poster } from "./opportunity-poster";
 
 export type CatalogItem = { slug: string; name: string };
 export type CatalogEvent = CatalogItem & { starts_at: string; ends_at: string };
@@ -11,7 +13,7 @@ export type Opportunity = {
   event_availability: { date: string; start: string | null; end: string | null }[];
   roles: { role: CatalogItem }[];
   skills: { skill: CatalogItem; requirement_type: string }[];
-  owner: { display_name: string; major: string | null; year: string | null };
+  owner: Poster;
   match: { explanations: { label: string }[] } | null;
 };
 
@@ -37,7 +39,7 @@ function Tags({ heading, items }: { heading: string; items: CatalogItem[] }) {
   );
 }
 
-export function OpportunityCard({ opportunity, event }: { opportunity: Opportunity; event?: CatalogEvent }) {
+export function OpportunityCard({ opportunity, event, detailsHref }: { opportunity: Opportunity; event?: CatalogEvent; detailsHref: string }) {
   const { title, owner, match, roles, skills, event_availability: windows } = opportunity;
   const preferredSkills = skills.filter(({ requirement_type }) => requirement_type === "preferred");
   const eventDays = [...new Set(windows.map(({ date }) => date))].sort();
@@ -76,14 +78,14 @@ export function OpportunityCard({ opportunity, event }: { opportunity: Opportuni
         </div>
       )}
 
-      <footer className="mt-auto border-t border-gray-200 pt-3">
-        <p className="mb-1.5 text-xs text-gray-600">Posted by</p>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-          <span className="rounded-full bg-gray-100 p-1 text-gray-600">
-            <UserRound aria-hidden="true" size={14} />
-          </span>
-          <span className="font-semibold">{owner.display_name || "Rutgers Student"}</span>
-          <span className="capitalize text-gray-500">{[owner.major, owner.year].filter(Boolean).join(" · ")}</span>
+      <footer className="mt-auto">
+        <Link href={detailsHref} aria-label={`View details for ${title}`}
+          className="mb-3 block rounded-md border border-gray-300 px-3 py-2 text-center text-sm font-medium hover:bg-gray-50 hover:text-(--color-scarlet)">
+          View details
+        </Link>
+        <div className="border-t border-gray-200 pt-3">
+          <p className="mb-1.5 text-xs text-gray-600">Posted by</p>
+          <OpportunityPoster owner={owner} />
         </div>
       </footer>
     </article>
