@@ -1,6 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
+import { UserRound } from "lucide-react";
 import { Navbar } from "@/components/navbar";
 import {
   EventAvailabilityEditor,
@@ -9,7 +11,7 @@ import {
   type EventOption,
   type SavedAvailability,
 } from "@/components/event-availability-editor";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -46,6 +48,7 @@ type Profile = {
   id: string;
   email: string;
   display_name: string;
+  avatar_url: string | null;
   major: string | null;
   year: string | null;
   bio: string;
@@ -209,7 +212,7 @@ function Tags({ items }: { items: string[] }) {
         items.map((item, index) => (
           <span
             key={`${item}-${index}`}
-            className="rounded-full bg-[#FCE7EC] px-3 py-1 text-xs font-medium text-[#A00028]"
+            className="tag"
           >
             {item}
           </span>
@@ -399,6 +402,7 @@ function Modal({
 
 export default function ProfilePage() {
   const [profile, setProfile] = useState<Profile | null>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
 
   const [contacts, setContacts] = useState<ContactMethod[]>([]);
 
@@ -570,7 +574,34 @@ export default function ProfilePage() {
     );
   }
 
+  async function updatePhoto(file?: File) {
+    if (saving) return;
+    setSaving(true);
+    setSaveError("");
+
+    try {
+      let avatarUrl: string | null = null;
+      if (file) {
+        const body = new FormData();
+        body.append("image", file);
+        const updated = await apiRequest<{ avatar_url: string }>("/api/me/avatar/", {
+          method: "POST",
+          body,
+        });
+        avatarUrl = updated.avatar_url;
+      } else {
+        await apiRequest("/api/me/avatar/", { method: "DELETE" });
+      }
+      setProfile((current) => current && { ...current, avatar_url: avatarUrl });
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Could not update your profile picture.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function saveProfile() {
+    if (saving) return;
     setSaving(true);
     setSaveError("");
 
@@ -724,7 +755,7 @@ export default function ProfilePage() {
     <main className="min-h-screen bg-[#FAFAFA] text-gray-900">
       <div className="h-1 bg-[#CC0033]" />
 
-      <Navbar />
+      <Navbar avatarUrl={profile?.avatar_url ?? null} />
 
       <div className="mx-auto max-w-5xl px-5 py-8 sm:px-8">
 
@@ -774,7 +805,10 @@ export default function ProfilePage() {
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
                   <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#FCE7EC] text-xl font-bold text-[#CC0033]">
-                    {initials}
+                    {profile.avatar_url ? (
+                      <Image src={profile.avatar_url} alt="Profile picture" width={64} height={64}
+                        className="size-16 rounded-full object-cover" unoptimized />
+                    ) : initials}
                   </div>
 
                   <div>
@@ -786,7 +820,7 @@ export default function ProfilePage() {
                       {displayYear(profile.year)}
                     </p>
 
-                    <span className="mt-2 inline-block rounded-full bg-green-50 px-3 py-1 text-xs font-medium text-green-700">
+                    <span className="tag tag--positive mt-2">
                       ✓ Rutgers Account
                     </span>
                   </div>
@@ -887,7 +921,7 @@ export default function ProfilePage() {
                     </p>
 
                     {method.is_preferred && (
-                      <span className="mt-2 inline-block rounded-full bg-green-50 px-2 py-1 text-xs text-green-700">
+                      <span className="tag tag--positive mt-2">
                         Preferred
                       </span>
                     )}
@@ -933,6 +967,41 @@ export default function ProfilePage() {
           saving={saving}
           error={saveError}
         >
+          <section aria-label="Profile picture">
+            <h3 className="mb-2 text-sm font-semibold">Profile picture</h3>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              {profile?.avatar_url ? (
+                <Image src={profile.avatar_url} alt="Current profile picture" width={56} height={56}
+                  className="size-14 rounded-full object-cover" unoptimized />
+              ) : (
+                <span className="grid size-14 shrink-0 place-items-center rounded-full bg-gray-100 text-gray-500">
+                  <UserRound aria-hidden="true" size={22} />
+                </span>
+              )}
+              <div className="flex gap-2">
+                <input
+                  ref={photoInput}
+                  type="file"
+                  hidden
+                  accept="image/jpeg,image/gif,image/png"
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = "";
+                    if (file) void updatePhoto(file);
+                  }}
+                />
+                <button type="button" disabled={saving} onClick={() => photoInput.current?.click()}
+                  className="rounded-md bg-[#CC0033] px-3 py-1.5 text-sm font-medium text-white hover:bg-[#A00028] disabled:opacity-60">
+                  Upload
+                </button>
+                <button type="button" disabled={saving || !profile?.avatar_url} onClick={() => void updatePhoto()}
+                  className="rounded-md border border-gray-300 px-3 py-1.5 text-sm font-medium hover:bg-gray-50 disabled:opacity-50">
+                  Remove
+                </button>
+              </div>
+            </div>
+            <p className="mt-2 text-right text-xs text-gray-500">JPG, GIF, or PNG</p>
+          </section>
           <TextField
             label="Name"
             value={draftProfile.display_name}

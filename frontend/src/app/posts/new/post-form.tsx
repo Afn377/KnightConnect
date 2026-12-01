@@ -50,7 +50,7 @@ function CatalogPicker({ label, options, selected, onChange }: {
             <li key={slug}>
               <button type="button" aria-label={`Remove ${name}`}
                 onClick={() => onChange(selected.filter((value) => value !== slug))}
-                className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-1 text-xs hover:bg-gray-200">
+                className="tag hover:bg-gray-200">
                 {name}<X size={12} aria-hidden="true" />
               </button>
             </li>

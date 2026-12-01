@@ -14,7 +14,7 @@ export default function Home() {
 
         {/* Homepage Content */}
         <section className="py-24 text-center">
-          <div className="mb-5 inline-block rounded-full bg-[#FCE7EC] px-4 py-2 text-sm font-medium text-[#A00028]">
+          <div className="tag tag--brand mb-5">
             Built for Rutgers Students
           </div>
 

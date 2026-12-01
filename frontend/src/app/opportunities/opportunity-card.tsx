@@ -36,7 +36,7 @@ function Tags({ heading, items }: { heading: string; items: CatalogItem[] }) {
       {items.length ? (
         <ul className="flex flex-wrap gap-1.5">
           {items.map(({ slug, name }) => (
-            <li key={slug} className="rounded-full bg-gray-100 px-2.5 py-1 text-xs text-gray-800">{name}</li>
+            <li key={slug} className="tag">{name}</li>
           ))}
         </ul>
       ) : <p className="text-xs text-gray-500">None listed</p>}

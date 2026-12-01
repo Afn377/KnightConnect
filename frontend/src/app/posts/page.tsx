@@ -36,6 +36,7 @@ function PostCard({ post, loadedAt, updating, onAction }: {
   const expired = post.status === "expired" ||
     (post.status === "open" && post.expires_at && Date.parse(post.expires_at) <= loadedAt);
   const status = expired ? "Expired" : post.status === "open" ? "Active" : post.status === "draft" ? "Draft" : "Closed";
+  const badgeTone = status === "Active" ? "tag--positive" : status === "Expired" ? "tag--negative" : "";
   const hasAction = status === "Draft" || status === "Active";
   return (
     <article className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
@@ -44,14 +45,14 @@ function PostCard({ post, loadedAt, updating, onAction }: {
           <h3 className="break-words font-bold">{post.title || "Untitled hackathon post"}</h3>
           {post.event && <p className="mt-1 text-xs text-gray-600">{post.event.name}</p>}
         </div>
-        <span className={`h-fit rounded-full px-2.5 py-1 text-xs font-semibold ${status === "Active" ? "bg-green-50 text-green-700" : "bg-gray-100 text-gray-700"}`}>
+        <span className={`tag shrink-0 whitespace-nowrap ${badgeTone}`}>
           {status}
         </span>
       </header>
       <div>
         <p className="mb-1 text-sm text-gray-600">Open roles</p>
         <ul className="flex flex-wrap gap-1.5 text-xs">
-          {post.roles.map(({ role }) => <li key={role.slug} className="rounded-full bg-gray-100 px-2.5 py-1">{role.name}</li>)}
+          {post.roles.map(({ role }) => <li key={role.slug} className="tag">{role.name}</li>)}
         </ul>
         {!post.roles.length && <p className="text-xs text-gray-500">None listed</p>}
       </div>

@@ -337,23 +337,17 @@ export default function RequestsPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#FAFAFA] text-gray-900">
-      <div className="h-1 bg-[#CC0033]" />
-
+    <main className="min-h-screen border-t-4 border-(--color-scarlet) bg-[#FAFAFA] text-gray-900">
       <Navbar />
 
-      <div className="mx-auto max-w-5xl px-5 py-8 sm:px-8">
-
+      <div className="mx-auto max-w-6xl px-5 py-8 sm:px-8">
         {/* Heading */}
-        <div className="mb-7">
-          <h2 className="text-3xl font-bold">
-            Your Connection Requests
-          </h2>
-
-          <p className="mt-2 text-sm text-gray-500">
-            Manage your teammate connection requests here.
+        <header className="mb-5">
+          <h1 className="text-2xl font-bold">Your Connection Requests</h1>
+          <p className="mt-1 text-sm text-gray-600">
+            Manage your teammate connection requests.
           </p>
-        </div>
+        </header>
 
         {/* Error message */}
         {error && (
@@ -378,9 +372,9 @@ export default function RequestsPage() {
 
         {/* Tabs */}
         <div
-          role="tablist"
+          role="group"
           aria-label="Request categories"
-          className="mb-7 flex flex-wrap gap-2 border-b border-gray-200 pb-5"
+          className="mb-5 inline-flex flex-wrap overflow-hidden rounded-md border border-gray-300 bg-white"
         >
           {(
             [
@@ -392,13 +386,12 @@ export default function RequestsPage() {
             <button
               key={tab}
               type="button"
-              role="tab"
-              aria-selected={activeTab === tab}
+              aria-pressed={activeTab === tab}
               onClick={() => setActiveTab(tab)}
-              className={`rounded-md px-5 py-2 text-sm font-medium transition ${
+              className={`px-3 py-2 text-sm font-medium transition ${
                 activeTab === tab
-                  ? "bg-[#CC0033] text-white"
-                  : "border border-gray-200 bg-white text-gray-600 hover:bg-gray-100"
+                  ? "bg-(--color-scarlet) text-white"
+                  : "text-gray-700 hover:bg-gray-100"
               }`}
             >
               {label}
@@ -407,14 +400,14 @@ export default function RequestsPage() {
         </div>
 
         {/* Request list */}
-        <section>
-          <h3 className="mb-1 text-lg font-bold">
+        <section className="border-t border-gray-200 pt-5" aria-busy={loading}>
+          <h2 className="mb-1 text-lg font-bold">
             {activeTab === "received"
               ? "Received"
               : activeTab === "sent"
                 ? "Sent"
                 : "History"}
-          </h3>
+          </h2>
 
           <p className="mb-5 text-sm text-gray-500">
             {activeTab === "received"
@@ -425,11 +418,11 @@ export default function RequestsPage() {
           </p>
 
           {loading ? (
-            <div className="rounded-xl border border-gray-200 bg-white px-6 py-16 text-center text-gray-500">
-              Loading requests...
-            </div>
+            <p role="status" className="rounded-lg border border-gray-200 bg-white p-5 text-sm text-gray-600">
+              Loading requests…
+            </p>
           ) : visibleRequests.length > 0 ? (
-            <div className="grid gap-5 md:grid-cols-2">
+            <div className="grid gap-3 md:grid-cols-2">
               {visibleRequests.map((request) => {
                 const student = otherStudent(request);
                 const role = typeof request.role === "string"
@@ -459,38 +452,27 @@ export default function RequestsPage() {
               })}
             </div>
           ) : (
-            <div className="rounded-xl border border-dashed border-gray-300 bg-white px-6 py-20 text-center">
-              <div className="mb-4 text-4xl">📭</div>
-
-              <h3 className="text-lg font-bold">
-                No requests yet
-              </h3>
-
-              <p className="mt-2 text-sm text-gray-500">
-                There are no requests in this category.
-              </p>
-            </div>
+            <p className="rounded-lg border border-dashed border-gray-300 bg-white p-5 text-sm text-gray-600">
+              No requests in this category.
+            </p>
           )}
         </section>
 
-        <footer className="mt-12 border-t border-gray-200 pt-5 text-center text-xs text-gray-400">
-          KnightConnect · Connecting Rutgers Students
-        </footer>
       </div>
 
       {/* Accepted connection modal */}
       {selectedContact && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Accepted connection details"
-            className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl"
+            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-gray-200 bg-white p-5 shadow-xl"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-xl font-bold">
-                  You've connected with{" "}
+                  You’ve connected with{" "}
                   {studentName(selectedStudent)}!
                 </h2>
 
@@ -510,7 +492,7 @@ export default function RequestsPage() {
             </div>
 
             <div className="my-5 flex items-center gap-3 rounded-lg bg-gray-50 p-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#FCE7EC] font-bold text-[#CC0033]">
+              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-(--color-scarlet-soft) font-bold text-(--color-scarlet)">
                 {getInitials(studentName(selectedStudent))}
               </div>
 
@@ -552,7 +534,7 @@ export default function RequestsPage() {
                       onClick={() =>
                         void copyText(contact.value)
                       }
-                      className="shrink-0 rounded-md bg-[#CC0033] px-3 py-2 text-xs font-medium text-white hover:bg-[#A00028]"
+                      className="shrink-0 rounded-md bg-(--color-scarlet) px-3 py-2 text-xs font-medium text-white hover:bg-(--color-scarlet-dark)"
                     >
                       Copy
                     </button>
@@ -561,7 +543,7 @@ export default function RequestsPage() {
               </div>
             ) : (
               <p className="rounded-lg bg-gray-50 p-4 text-sm text-gray-500">
-                This student hasn't shared any contact
+                This student hasn’t shared any contact
                 methods yet.
               </p>
             )}
