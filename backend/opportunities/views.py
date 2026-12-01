@@ -118,9 +118,7 @@ class OpportunityDetailView(generics.RetrieveUpdateAPIView):
         opportunity = self.get_object()
         if opportunity.owner_id != request.user.id:
             raise PermissionDenied("Only the owner can delete this opportunity.")
-        if request.query_params.get("draft_only") == "1" and opportunity.status != Opportunity.Status.DRAFT:
-            raise Conflict("This post is no longer a draft.")
-        delete_opportunity(opportunity)
+        delete_opportunity(opportunity, draft_only=request.query_params.get("draft_only") == "1")
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -186,10 +184,8 @@ class OpportunityPublishView(generics.GenericAPIView):
         opportunity = self.get_object()
         if opportunity.owner_id != request.user.id:
             raise PermissionDenied("Only the owner can publish this opportunity.")
-        if opportunity.status != Opportunity.Status.DRAFT:
-            raise Conflict("Only drafts can be published.")
         try:
-            publish_opportunity(opportunity, actor=request.user)
+            opportunity = publish_opportunity(opportunity, actor=request.user)
         except DjangoValidationError as error:
             raise ValidationError(error.message_dict)
         opportunity = with_details(Opportunity.objects.filter(pk=opportunity.pk)).get()

@@ -1,6 +1,9 @@
+from unittest.mock import patch
+
 from connections.models import ConnectionRequest
 from core.testing import APITestCase, make_opportunity, make_user
 from opportunities.models import Opportunity
+from opportunities.views import OpportunityDetailView
 
 
 class DeleteOpportunityTests(APITestCase):
@@ -49,6 +52,24 @@ class DeleteOpportunityTests(APITestCase):
 
         self.assertEqual(response.status_code, 409)
         self.assertTrue(Opportunity.objects.filter(pk=self.opportunity.pk).exists())
+
+    def test_draft_only_delete_rechecks_status_after_lookup(self):
+        draft = make_opportunity(owner=self.owner, status="draft")
+        original_get_object = OpportunityDetailView.get_object
+
+        def publish_after_lookup(view):
+            opportunity = original_get_object(view)
+            Opportunity.objects.filter(pk=opportunity.pk).update(
+                status=Opportunity.Status.OPEN,
+                published_at=opportunity.created_at,
+            )
+            return opportunity
+
+        with patch.object(OpportunityDetailView, "get_object", publish_after_lookup):
+            response = self.client.delete(f"/api/opportunities/{draft.id}/?draft_only=1")
+
+        self.assertEqual(response.status_code, 409)
+        self.assertTrue(Opportunity.objects.filter(pk=draft.pk, status=Opportunity.Status.OPEN).exists())
 
     def test_non_owner_is_forbidden(self):
         self.login(make_user())

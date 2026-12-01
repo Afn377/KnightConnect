@@ -17,6 +17,7 @@ export function Navbar({ login = false }: { login?: boolean }) {
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState("");
   const profileMenuRef = useRef<HTMLDivElement>(null);
+  const profileButtonRef = useRef<HTMLButtonElement>(null);
 
   async function signOut() {
     if (signingOut) return;
@@ -57,6 +58,9 @@ export function Navbar({ login = false }: { login?: boolean }) {
     function handleEscapeKey(event: KeyboardEvent) {
       if (event.key === "Escape") {
         setIsProfileMenuOpen(false);
+        if (profileMenuRef.current?.contains(event.target as Node)) {
+          profileButtonRef.current?.focus();
+        }
       }
     }
 
@@ -112,6 +116,7 @@ export function Navbar({ login = false }: { login?: boolean }) {
 
           <div ref={profileMenuRef} className="relative">
             <button
+              ref={profileButtonRef}
               type="button"
               aria-label="Profile"
               aria-expanded={isProfileMenuOpen}
