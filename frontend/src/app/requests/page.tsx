@@ -1,7 +1,8 @@
 
 "use client";
 
-import Link from "next/link";
+import { Navbar } from "@/components/navbar";
+import { getInitials, RequestCard } from "@/components/request-card";
 import { useCallback, useEffect, useState } from "react";
 
 const API_URL = "http://localhost:8000";
@@ -123,18 +124,6 @@ function studentName(student: Student | null | undefined): string {
   );
 }
 
-function getInitials(name: string): string {
-  return (
-    name
-      .split(" ")
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((part) => part.charAt(0))
-      .join("")
-      .toUpperCase() || "KC"
-  );
-}
-
 function readable(value?: string): string {
   if (!value) return "Not provided";
 
@@ -150,19 +139,6 @@ function statusLabel(status: string): string {
   }
 
   return readable(status);
-}
-
-function statusStyle(status: string): string {
-  switch (status) {
-    case "accepted":
-      return "bg-green-50 text-green-700";
-    case "pending":
-      return "bg-amber-50 text-amber-700";
-    case "declined":
-      return "bg-red-50 text-red-700";
-    default:
-      return "bg-gray-100 text-gray-600";
-  }
 }
 
 function isHistory(status: string): boolean {
@@ -220,151 +196,6 @@ function getContacts(
       label: readable(key),
       value: String(value),
     }));
-}
-
-function RequestCard({
-  request,
-  busy,
-  onAction,
-  onContact,
-}: {
-  request: ConnectionRequest;
-  busy: boolean;
-  onAction: (
-    id: string,
-    action: "accept" | "decline" | "cancel"
-  ) => void;
-  onContact: (request: ConnectionRequest) => void;
-}) {
-  const student = otherStudent(request);
-  const name = studentName(student);
-  const fit = getFitDescriptions(request.fit);
-  const pending = request.status === "pending";
-
-  const role =
-    typeof request.role === "string"
-      ? request.role
-      : request.role?.name || request.role?.slug;
-
-  return (
-    <article className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-      <div className="mb-4 flex items-start gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#FCE7EC] text-sm font-bold text-[#CC0033]">
-          {getInitials(name)}
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <h3 className="font-bold">{name}</h3>
-
-          <p className="text-xs text-gray-500">
-            {[
-              student?.major,
-              student?.year && readable(student.year),
-            ]
-              .filter(Boolean)
-              .join(" · ") || "Rutgers Student"}
-          </p>
-        </div>
-
-        <span
-          className={`rounded-full px-3 py-1 text-xs font-medium ${statusStyle(
-            request.status
-          )}`}
-        >
-          {statusLabel(request.status)}
-        </span>
-      </div>
-
-      <div className="mb-4 rounded-lg bg-gray-100 p-3">
-        <p className="text-sm font-semibold">
-          {request.opportunity?.title ||
-            "Opportunity unavailable"}
-        </p>
-
-        <p className="mt-1 text-xs text-gray-500">
-          {request.kind === "invite"
-            ? "Team invitation"
-            : "Join request"}
-          {role ? ` · ${readable(role)}` : ""}
-        </p>
-      </div>
-
-      <div className="mb-4">
-        <h4 className="mb-2 text-xs font-semibold text-gray-600">
-          {request.direction === "incoming"
-            ? `Message from ${name}`
-            : "Your message"}
-        </h4>
-
-        <p className="rounded-lg bg-gray-50 p-3 text-sm leading-6 text-gray-700">
-          {request.message || "No message included."}
-        </p>
-      </div>
-
-      {fit.length > 0 && (
-        <div className="mb-5 rounded-lg border border-[#F4C6D1] bg-[#FFF5F7] p-3">
-          <p className="text-sm font-semibold text-[#A00028]">
-            ✨ Why you may be a fit
-          </p>
-
-          <ul className="mt-2 space-y-1 text-xs leading-5 text-gray-600">
-            {fit.slice(0, 4).map((reason, index) => (
-              <li key={index}>• {reason}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {pending && request.direction === "incoming" && (
-        <div className="flex gap-3">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onAction(request.id, "decline")}
-            className="flex-1 rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-          >
-            Decline
-          </button>
-
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onAction(request.id, "accept")}
-            className="flex-1 rounded-md bg-[#CC0033] px-4 py-2 text-sm font-medium text-white hover:bg-[#A00028] disabled:opacity-50"
-          >
-            {busy ? "Saving..." : "Accept"}
-          </button>
-        </div>
-      )}
-
-      {pending && request.direction === "outgoing" && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => onAction(request.id, "cancel")}
-          className="w-full rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-        >
-          {busy ? "Saving..." : "Withdraw Request"}
-        </button>
-      )}
-
-      {request.status === "accepted" && (
-        <button
-          type="button"
-          onClick={() => onContact(request)}
-          className="w-full rounded-md bg-[#CC0033] px-4 py-2 text-sm font-medium text-white hover:bg-[#A00028]"
-        >
-          View Contact Details
-        </button>
-      )}
-
-      {isHistory(request.status) && (
-        <div className="rounded-md bg-gray-100 px-4 py-2 text-center text-sm text-gray-500">
-          Request {statusLabel(request.status).toLowerCase()}
-        </div>
-      )}
-    </article>
-  );
 }
 
 export default function RequestsPage() {
@@ -509,41 +340,9 @@ export default function RequestsPage() {
     <main className="min-h-screen bg-[#FAFAFA] text-gray-900">
       <div className="h-1 bg-[#CC0033]" />
 
+      <Navbar />
+
       <div className="mx-auto max-w-5xl px-5 py-8 sm:px-8">
-        {/* Navigation */}
-        <nav className="mb-10 flex flex-wrap items-center justify-between gap-5 border-b border-gray-200 pb-5">
-          <Link href="/" className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#CC0033] text-lg font-bold text-white">
-              K
-            </div>
-
-            <h1 className="text-xl font-bold">
-              Knight
-              <span className="text-[#CC0033]">
-                Connect
-              </span>
-            </h1>
-          </Link>
-
-          <div className="flex flex-wrap items-center gap-6 text-sm font-medium text-gray-600">
-            <span>Opportunity</span>
-            <span>Post</span>
-
-            <Link
-              href="/requests"
-              className="border-b-2 border-[#CC0033] pb-1 font-semibold text-[#CC0033]"
-            >
-              Requests
-            </Link>
-
-            <Link
-              href="/profile"
-              className="hover:text-[#CC0033]"
-            >
-              Profile
-            </Link>
-          </div>
-        </nav>
 
         {/* Heading */}
         <div className="mb-7">
@@ -631,15 +430,33 @@ export default function RequestsPage() {
             </div>
           ) : visibleRequests.length > 0 ? (
             <div className="grid gap-5 md:grid-cols-2">
-              {visibleRequests.map((request) => (
-                <RequestCard
-                  key={request.id}
-                  request={request}
-                  busy={busyId === request.id}
-                  onAction={handleAction}
-                  onContact={setSelectedContact}
-                />
-              ))}
+              {visibleRequests.map((request) => {
+                const student = otherStudent(request);
+                const role = typeof request.role === "string"
+                  ? request.role
+                  : request.role?.name || request.role?.slug;
+                const kind = request.kind === "invite" ? "Team invitation" : "Join request";
+
+                return (
+                  <RequestCard
+                    key={request.id}
+                    name={studentName(student)}
+                    studentDetails={[student?.major, student?.year && readable(student.year)].filter(Boolean).join(" · ") || "Rutgers Student"}
+                    opportunity={request.opportunity?.title || "Opportunity unavailable"}
+                    opportunityDetails={role ? `${kind} · ${readable(role)}` : kind}
+                    message={request.message || "No message included."}
+                    fit={getFitDescriptions(request.fit)}
+                    status={request.status}
+                    statusLabel={statusLabel(request.status)}
+                    incoming={request.direction === "incoming"}
+                    busy={busyId === request.id}
+                    onAccept={() => handleAction(request.id, "accept")}
+                    onDecline={() => handleAction(request.id, "decline")}
+                    onWithdraw={() => handleAction(request.id, "cancel")}
+                    onContact={() => setSelectedContact(request)}
+                  />
+                );
+              })}
             </div>
           ) : (
             <div className="rounded-xl border border-dashed border-gray-300 bg-white px-6 py-20 text-center">

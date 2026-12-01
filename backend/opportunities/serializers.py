@@ -131,7 +131,7 @@ class OpportunitySerializer(serializers.ModelSerializer):
         return 1 + self._count(obj, "accepted_count", "accepted")
 
     def get_match(self, obj):
-        """Set by browse: how well the post fits the viewer and why."""
+        """How well the post fits the viewer and why, when calculated."""
         return getattr(obj, "match", None)
 
     def get_spots_remaining(self, obj):
@@ -175,7 +175,7 @@ class OpportunitySerializer(serializers.ModelSerializer):
         return event
 
     def validate_expires_at(self, expires_at):
-        if expires_at <= timezone.now():
+        if expires_at is not None and expires_at <= timezone.now():
             raise serializers.ValidationError("Expiry must be in the future.")
         return expires_at
 

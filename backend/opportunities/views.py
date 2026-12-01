@@ -28,7 +28,7 @@ class OpportunityListView(generics.ListCreateAPIView):
 
     Query parameters: ``q`` (searches title, description, role, and skill
     names), ``event``, ``role``, ``skill``, and ``interest`` (slugs),
-    ``type``, ``commitment``, ``location``, and ``status`` (the event's: upcoming or ongoing).
+    ``type`` (including ``project`` for class and personal projects), ``commitment``, ``location``, and ``status`` (the event's: upcoming or ongoing).
     """
 
     serializer_class = OpportunitySerializer
@@ -51,7 +51,12 @@ class OpportunityListView(generics.ListCreateAPIView):
         if skill := params.get("skill"):
             queryset = queryset.filter(opportunity_skills__skill__slug=skill)
         if opportunity_type := params.get("type"):
-            queryset = queryset.filter(opportunity_type=opportunity_type)
+            if opportunity_type == "project":
+                queryset = queryset.filter(
+                    opportunity_type__in=(Opportunity.Type.CLASS_PROJECT, Opportunity.Type.PERSONAL_PROJECT)
+                )
+            else:
+                queryset = queryset.filter(opportunity_type=opportunity_type)
         if interest := params.get("interest"):
             queryset = queryset.filter(interests__slug=interest)
         if commitment := params.get("commitment"):
@@ -96,6 +101,11 @@ class OpportunityDetailView(generics.RetrieveUpdateAPIView):
     def get_queryset(self):
         return with_details(viewable_by(self.request.user))
 
+    def retrieve(self, request, *args, **kwargs):
+        opportunity = self.get_object()
+        describe_matches([opportunity], request.user)
+        return Response(self.get_serializer(opportunity).data)
+
     def update(self, request, *args, **kwargs):
         opportunity = self.get_object()
         if opportunity.owner_id != request.user.id:
@@ -108,7 +118,7 @@ class OpportunityDetailView(generics.RetrieveUpdateAPIView):
         opportunity = self.get_object()
         if opportunity.owner_id != request.user.id:
             raise PermissionDenied("Only the owner can delete this opportunity.")
-        delete_opportunity(opportunity)
+        delete_opportunity(opportunity, draft_only=request.query_params.get("draft_only") == "1")
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -141,8 +151,14 @@ class MyOpportunitiesView(generics.ListAPIView):
 
     serializer_class = OpportunitySerializer
 
-    def get_queryset(self):
+    def owned_queryset(self):
         queryset = Opportunity.objects.filter(owner=self.request.user)
+        if opportunity_type := self.request.query_params.get("type"):
+            queryset = queryset.filter(opportunity_type=opportunity_type)
+        return queryset
+
+    def get_queryset(self):
+        queryset = self.owned_queryset()
         if status_filter := self.request.query_params.get("status"):
             condition = effective_status_filter(status_filter)
             if condition is None:
@@ -152,7 +168,7 @@ class MyOpportunitiesView(generics.ListAPIView):
 
     def list(self, request, *args, **kwargs):
         response = super().list(request, *args, **kwargs)
-        response.data["counts"] = status_counts(Opportunity.objects.filter(owner=request.user))
+        response.data["counts"] = status_counts(self.owned_queryset())
         return response
 
 
@@ -168,10 +184,8 @@ class OpportunityPublishView(generics.GenericAPIView):
         opportunity = self.get_object()
         if opportunity.owner_id != request.user.id:
             raise PermissionDenied("Only the owner can publish this opportunity.")
-        if opportunity.status != Opportunity.Status.DRAFT:
-            raise Conflict("Only drafts can be published.")
         try:
-            publish_opportunity(opportunity, actor=request.user)
+            opportunity = publish_opportunity(opportunity, actor=request.user)
         except DjangoValidationError as error:
             raise ValidationError(error.message_dict)
         opportunity = with_details(Opportunity.objects.filter(pk=opportunity.pk)).get()

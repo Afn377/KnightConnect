@@ -1,0 +1,55 @@
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
+export type CatalogEntry = { slug: string; name: string };
+export type EventEntry = CatalogEntry & {
+  status: string;
+  is_recruiting: boolean;
+  recruiting_ends_at: string;
+};
+export type OwnPost = {
+  id: string;
+  title: string;
+  event: CatalogEntry | null;
+  status: string;
+  is_owner: boolean;
+  location_type: string;
+  draft_step: number;
+  expires_at: string | null;
+  interests: CatalogEntry[];
+  project_ideas: string;
+  roles: { role: CatalogEntry }[];
+  skills: { skill: CatalogEntry; requirement_type: string }[];
+  team_capacity: number;
+  commitment: string;
+  required_availability: string;
+  pending_requests: number | null;
+};
+
+export class PostsApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+  }
+}
+
+export async function postsApi<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (options.method && options.method !== "GET") {
+    const csrf = await postsApi<{ csrf_token: string }>("auth/csrf/");
+    headers.set("X-CSRFToken", csrf.csrf_token);
+    if (options.body) headers.set("Content-Type", "application/json");
+  }
+
+  const response = await fetch(`${API_URL}/api/${path}`, {
+    ...options, headers, credentials: "include", cache: "no-store",
+  });
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    const values = body && typeof body === "object" ? Object.values(body).flat() : [];
+    const message = values.find((value) => typeof value === "string");
+    throw new PostsApiError(
+      typeof message === "string" ? message : "Could not complete the request. Please try again.",
+      response.status,
+    );
+  }
+  return body;
+}

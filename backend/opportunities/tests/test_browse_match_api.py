@@ -49,6 +49,13 @@ class BrowseMatchTests(APITestCase):
 
         self.assertFalse(self.results()[0]["match"]["meets_requirements"])
 
+    def test_detail_includes_same_match_as_browse(self):
+        opportunity = self.post("Good fit", good_fit=True)
+        response = self.client.get(f"{self.url}{opportunity.pk}/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["match"], self.results()[0]["match"])
+
     def test_own_posts_have_no_match(self):
         make_opportunity(owner=self.viewer)
 

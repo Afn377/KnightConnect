@@ -44,6 +44,13 @@ class DraftTests(APITestCase):
         self.assertEqual(self.save_draft().status_code, 400)
         self.assertEqual(self.save_draft(title="Just a title").status_code, 201)
 
+    def test_draft_can_clear_recruiting_deadline(self):
+        draft_id = self.save_draft(**self.complete_fields()).json()["id"]
+        response = self.client.patch(f"{self.url}{draft_id}/", {"expires_at": None}, format="json")
+
+        self.assertEqual(response.status_code, 200, response.json())
+        self.assertIsNone(response.json()["expires_at"])
+
     def test_drafts_are_private_to_the_owner(self):
         draft_id = self.save_draft(title="Secret").json()["id"]
 

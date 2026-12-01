@@ -1,5 +1,6 @@
 
 import Link from "next/link";
+import { Navbar } from "@/components/navbar";
 
 export default function Home() {
   return (
@@ -7,48 +8,9 @@ export default function Home() {
       {/* Rutgers scarlet top border */}
       <div className="h-1 bg-[#CC0033]" />
 
+      <Navbar />
+
       <div className="mx-auto max-w-5xl px-5 py-8 sm:px-8">
-        {/* Navigation */}
-        <nav className="flex flex-wrap items-center justify-between gap-5 border-b border-gray-200 pb-5">
-          <Link href="/" className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#CC0033] text-lg font-bold text-white">
-              K
-            </div>
-
-            <h1 className="text-xl font-bold">
-              Knight
-              <span className="text-[#CC0033]">
-                Connect
-              </span>
-            </h1>
-          </Link>
-
-          <div className="flex flex-wrap items-center gap-6 text-sm font-medium">
-            <span className="text-gray-500">
-              Opportunity
-            </span>
-
-            <span className="text-gray-500">
-              Post
-            </span>
-
-            <span className="text-gray-500">
-            <Link
-  href="/requests"
-  className="text-gray-600 hover:text-[#CC0033]"
->
-  Requests
-</Link>
-            </span>
-
-            <Link
-              href="/profile"
-              className="rounded-md bg-[#CC0033] px-5 py-2 text-white transition hover:bg-[#A00028]"
-            >
-              My Profile
-            </Link>
-          </div>
-        </nav>
 
         {/* Homepage Content */}
         <section className="py-24 text-center">
@@ -98,7 +60,7 @@ export default function Home() {
               Explore Opportunities
             </h3>
             <p className="mt-2 text-sm text-gray-500">
-              Discover hackathons and projects
+              Discover hackathon teams
               you can join.
             </p>
           </div>

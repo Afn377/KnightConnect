@@ -36,6 +36,14 @@ class PostCountsTests(APITestCase):
         self.assertEqual(self.titles(status="closed"), {"Closed"})
         self.assertEqual(self.titles(status="draft"), {"Draft"})
 
+    def test_type_filter_applies_to_results_and_counts(self):
+        make_opportunity(owner=self.owner, opportunity_type="personal_project")
+
+        body = self.client.get(self.url, {"type": "hackathon", "status": "active"}).json()
+
+        self.assertEqual([item["title"] for item in body["results"]], ["Active"])
+        self.assertEqual(body["counts"], {"all": 5, "active": 1, "closed": 1, "expired": 2, "draft": 1})
+
     def test_owner_sees_pending_and_confirmed_counts(self):
         for status in ("pending", "pending", "accepted", "declined"):
             ConnectionRequest.objects.create(

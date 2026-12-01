@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import EventAvailabilityEditor, {
+import { Navbar } from "@/components/navbar";
+import {
+  EventAvailabilityEditor,
   availabilityError,
   type AvailabilityDraft,
   type EventOption,
   type SavedAvailability,
-} from "@/components/EventAvailabilityEditor";
+} from "@/components/event-availability-editor";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -722,37 +724,9 @@ export default function ProfilePage() {
     <main className="min-h-screen bg-[#FAFAFA] text-gray-900">
       <div className="h-1 bg-[#CC0033]" />
 
+      <Navbar />
+
       <div className="mx-auto max-w-5xl px-5 py-8 sm:px-8">
-        {/* Navigation */}
-        <nav className="mb-10 flex flex-wrap items-center justify-between gap-5 border-b border-gray-200 pb-5">
-          <Link href="/" className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#CC0033] text-lg font-bold text-white">
-              K
-            </div>
-
-            <span className="text-xl font-bold">
-              Knight
-              <span className="text-[#CC0033]">Connect</span>
-            </span>
-          </Link>
-
-          <div className="flex flex-wrap items-center gap-6 text-sm font-medium text-gray-600">
-            <span>Opportunity</span>
-            <span>Post</span>
-
-            <Link href="/requests" className="hover:text-[#CC0033]">
-              Requests
-            </Link>
-
-            <Link
-              href="/profile"
-              aria-current="page"
-              className="border-b-2 border-[#CC0033] pb-1 font-semibold text-[#CC0033]"
-            >
-              Profile
-            </Link>
-          </div>
-        </nav>
 
         {/* Heading */}
         <div className="mb-7">

@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "KnightConnect",
-  description: "Find teammates for Rutgers hackathons and projects.",
+  description: "Find teammates for Rutgers hackathons.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -4,6 +4,8 @@ from django.utils import timezone
 
 from analytics.models import FunnelEvent
 from connections.models import ConnectionRequest
+from core.exceptions import Conflict
+from opportunities.models import Opportunity
 
 
 def expire_pending_requests(requests):
@@ -53,6 +55,13 @@ def publish_problems(opportunity):
 @transaction.atomic
 def publish_opportunity(opportunity, *, actor):
     """Open a complete draft to requests. Raises ValidationError listing what's missing."""
+    try:
+        opportunity = Opportunity.objects.select_for_update().get(pk=opportunity.pk)
+    except Opportunity.DoesNotExist as error:
+        raise Conflict("This draft is no longer available.") from error
+    if opportunity.status != Opportunity.Status.DRAFT:
+        raise Conflict("Only drafts can be published.")
+
     problems = publish_problems(opportunity)
     if problems:
         raise ValidationError(problems)
@@ -64,12 +73,20 @@ def publish_opportunity(opportunity, *, actor):
 
 
 @transaction.atomic
-def delete_opportunity(opportunity):
+def delete_opportunity(opportunity, *, draft_only=False):
     """Delete a post and its pending requests.
 
     Other requests (accepted connections and history) are kept; they keep
     the post title they were made for.
     """
+    if draft_only:
+        try:
+            opportunity = Opportunity.objects.select_for_update().get(pk=opportunity.pk)
+        except Opportunity.DoesNotExist as error:
+            raise Conflict("This draft is no longer available.") from error
+        if opportunity.status != Opportunity.Status.DRAFT:
+            raise Conflict("This post is no longer a draft.")
+
     requests = opportunity.connection_requests.all()
     requests.filter(status=ConnectionRequest.Status.PENDING).delete()
     requests.filter(opportunity_title="").update(opportunity_title=opportunity.title)
