@@ -32,16 +32,17 @@ export function getInitials(name: string) {
   );
 }
 
-function statusStyle(status: string) {
+function statusTagTone(status: string) {
   switch (status) {
     case "accepted":
-      return "bg-green-50 text-green-700";
+      return "tag--positive";
     case "pending":
-      return "bg-amber-50 text-amber-700";
+      return "tag--pending";
     case "declined":
-      return "bg-red-50 text-red-700";
+    case "expired":
+      return "tag--negative";
     default:
-      return "bg-gray-100 text-gray-600";
+      return "";
   }
 }
 
@@ -105,7 +106,7 @@ export function RequestCard({
           </p>
         </div>
 
-        <span className={`rounded-full px-3 py-1 text-xs font-medium ${statusStyle(status)}`}>
+        <span className={`tag shrink-0 whitespace-nowrap ${statusTagTone(status)}`}>
           {statusLabel}
         </span>
       </div>

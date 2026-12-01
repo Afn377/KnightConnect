@@ -18,6 +18,29 @@
   --font-mono: var(--font-geist-mono);
 }
 
+@layer components {
+  .tag {
+    @apply inline-flex h-fit max-w-full items-center gap-1 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold text-gray-700;
+    overflow-wrap: anywhere;
+  }
+
+  .tag--positive {
+    @apply bg-[#E3F5E8] text-[#29CA56];
+  }
+
+  .tag--negative {
+    @apply bg-[#FDEFEE] text-[#F6685E];
+  }
+
+  .tag--pending {
+    @apply bg-amber-50 text-amber-700;
+  }
+
+  .tag--brand {
+    @apply bg-(--color-scarlet-soft) text-(--color-scarlet-dark);
+  }
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
     --background: #0a0a0a;

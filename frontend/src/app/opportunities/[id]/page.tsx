@@ -120,7 +120,7 @@ function OpportunityDetails() {
                 {!!post.interests.length && (
                   <ul className="mb-2 flex flex-wrap gap-1.5">
                     {post.interests.map(({ slug, name }) => (
-                      <li key={slug} className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs">{name}</li>
+                      <li key={slug} className="tag">{name}</li>
                     ))}
                   </ul>
                 )}

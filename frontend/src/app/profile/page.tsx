@@ -212,7 +212,7 @@ function Tags({ items }: { items: string[] }) {
         items.map((item, index) => (
           <span
             key={`${item}-${index}`}
-            className="rounded-full bg-[#FCE7EC] px-3 py-1 text-xs font-medium text-[#A00028]"
+            className="tag"
           >
             {item}
           </span>
@@ -820,7 +820,7 @@ export default function ProfilePage() {
                       {displayYear(profile.year)}
                     </p>
 
-                    <span className="mt-2 inline-block rounded-full bg-green-50 px-3 py-1 text-xs font-medium text-green-700">
+                    <span className="tag tag--positive mt-2">
                       ✓ Rutgers Account
                     </span>
                   </div>
@@ -921,7 +921,7 @@ export default function ProfilePage() {
                     </p>
 
                     {method.is_preferred && (
-                      <span className="mt-2 inline-block rounded-full bg-green-50 px-2 py-1 text-xs text-green-700">
+                      <span className="tag tag--positive mt-2">
                         Preferred
                       </span>
                     )}
