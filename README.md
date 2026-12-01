@@ -1,5 +1,37 @@
 # KnightConnect
 
+## Project summary
+
+KnightConnect helps Rutgers students find teammates for hackathons. Students sign in with their Rutgers email and build a profile with their skills, preferred roles, interests, and availability for each hackathon.
+
+Students can draft, publish, and withdraw recruiting posts. They can also browse open posts, filter by event or skill, and sort by best match. The matching engine explains why a post fits based on factors such as skills, roles, and overlapping availability. Students can send a connection request to the post owner, and contact details become visible to both participants after the request is accepted.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Student["Rutgers student"] --> Frontend
+
+    subgraph Client["Frontend"]
+        Frontend["Next.js App Router + React<br/>Sign-in, profile, opportunities, posts, requests"]
+    end
+
+    subgraph Server["Backend"]
+        API["Django REST Framework API"]
+        App["Django apps<br/>Accounts, catalog, opportunities, connections"]
+        Matching["Matching engine<br/>Scores and match explanations"]
+        API --> App
+        App --> Matching
+    end
+
+    Frontend -->|"JSON and avatar uploads<br/>Session cookie + CSRF on writes"| API
+    App -->|"Read and write application data"| DB[("SQLite locally<br/>Neon PostgreSQL in deployment")]
+    App -->|"Store profile pictures"| Media["Local media or Cloudflare R2"]
+    App -->|"Send sign-in codes and notifications"| Email["Console email locally<br/>Configurable email backend"]
+```
+
+The browser calls the Django API directly. Django manages sign-in and permissions, calculates match explanations for opportunity results, and enforces when contact details can be shared.
+
 ## Contributors
 
 | Name | GitHub Handle | Contribution |
