@@ -28,7 +28,7 @@ class OpportunityListView(generics.ListCreateAPIView):
 
     Query parameters: ``q`` (searches title, description, role, and skill
     names), ``event``, ``role``, ``skill``, and ``interest`` (slugs),
-    ``type``, ``commitment``, ``location``, and ``status`` (the event's: upcoming or ongoing).
+    ``type`` (including ``project`` for class and personal projects), ``commitment``, ``location``, and ``status`` (the event's: upcoming or ongoing).
     """
 
     serializer_class = OpportunitySerializer
@@ -51,7 +51,12 @@ class OpportunityListView(generics.ListCreateAPIView):
         if skill := params.get("skill"):
             queryset = queryset.filter(opportunity_skills__skill__slug=skill)
         if opportunity_type := params.get("type"):
-            queryset = queryset.filter(opportunity_type=opportunity_type)
+            if opportunity_type == "project":
+                queryset = queryset.filter(
+                    opportunity_type__in=(Opportunity.Type.CLASS_PROJECT, Opportunity.Type.PERSONAL_PROJECT)
+                )
+            else:
+                queryset = queryset.filter(opportunity_type=opportunity_type)
         if interest := params.get("interest"):
             queryset = queryset.filter(interests__slug=interest)
         if commitment := params.get("commitment"):

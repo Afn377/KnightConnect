@@ -121,6 +121,15 @@ class OpportunityBrowseTests(OpportunityFixtures, APITestCase):
 
         self.assertEqual(self.titles(type="research"), {"Research"})
 
+    def test_project_type_includes_class_and_personal_projects(self):
+        make_opportunity(title="Class project", opportunity_type="class_project")
+        make_opportunity(title="Personal project", opportunity_type="personal_project")
+        make_opportunity(title="Hackathon")
+        make_opportunity(title="Research", opportunity_type="research")
+
+        self.assertEqual(self.titles(type="project"), {"Class project", "Personal project"})
+        self.assertEqual(self.titles(type="class_project"), {"Class project"})
+
     def test_search_matches_title_description_role_and_skill(self):
         make_opportunity(title="Climate dashboard")
         make_opportunity(title="Second", description="We are building a climate model")

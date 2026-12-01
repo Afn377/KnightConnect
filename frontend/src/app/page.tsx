@@ -8,8 +8,9 @@ export default function Home() {
       {/* Rutgers scarlet top border */}
       <div className="h-1 bg-[#CC0033]" />
 
+      <Navbar />
+
       <div className="mx-auto max-w-5xl px-5 py-8 sm:px-8">
-        <Navbar />
 
         {/* Homepage Content */}
         <section className="py-24 text-center">

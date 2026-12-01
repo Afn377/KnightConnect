@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  scrollbar-width: none;
   --background: #ffffff;
   --foreground: #171717;
   --color-scarlet: #cc0033;

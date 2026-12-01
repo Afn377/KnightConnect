@@ -86,7 +86,7 @@ export function availabilityError(
   return "";
 }
 
-export default function EventAvailabilityEditor({
+export function EventAvailabilityEditor({
   events,
   availability,
   onChange,

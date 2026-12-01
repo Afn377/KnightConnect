@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { Navbar } from "@/components/navbar";
-import EventAvailabilityEditor, {
+import {
+  EventAvailabilityEditor,
   availabilityError,
   type AvailabilityDraft,
   type EventOption,
   type SavedAvailability,
-} from "@/components/EventAvailabilityEditor";
+} from "@/components/event-availability-editor";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -723,8 +724,9 @@ export default function ProfilePage() {
     <main className="min-h-screen bg-[#FAFAFA] text-gray-900">
       <div className="h-1 bg-[#CC0033]" />
 
+      <Navbar />
+
       <div className="mx-auto max-w-5xl px-5 py-8 sm:px-8">
-        <Navbar className="mb-10" />
 
         {/* Heading */}
         <div className="mb-7">

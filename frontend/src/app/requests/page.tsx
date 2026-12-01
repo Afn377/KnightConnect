@@ -340,8 +340,9 @@ export default function RequestsPage() {
     <main className="min-h-screen bg-[#FAFAFA] text-gray-900">
       <div className="h-1 bg-[#CC0033]" />
 
+      <Navbar />
+
       <div className="mx-auto max-w-5xl px-5 py-8 sm:px-8">
-        <Navbar className="mb-10" />
 
         {/* Heading */}
         <div className="mb-7">

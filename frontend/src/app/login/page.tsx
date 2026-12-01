@@ -148,7 +148,7 @@ export default function LoginPage() {
   return (
     <main className="min-h-screen bg-[#f8f8fa] text-gray-900">
       <header className="border-b border-gray-200 bg-white">
-        <Navbar login className="mx-auto max-w-6xl px-6 py-5" />
+        <Navbar login />
       </header>
 
       <div className="flex min-h-[calc(100vh-85px)] items-center justify-center px-5 py-12">

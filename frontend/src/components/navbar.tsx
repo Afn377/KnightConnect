@@ -5,8 +5,9 @@ import { usePathname } from "next/navigation";
 import { UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-export function Navbar({ className = "", login = false }: { className?: string; login?: boolean }) {
+export function Navbar({ login = false }: { login?: boolean }) {
   const pathname = usePathname();
+  const opportunityActive = pathname === "/opportunities" || pathname.startsWith("/opportunities/");
   const requestsActive = pathname === "/requests";
   const profileActive = pathname === "/profile";
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
@@ -42,7 +43,7 @@ export function Navbar({ className = "", login = false }: { className?: string; 
   }, [isProfileMenuOpen]);
 
   return (
-    <nav className={`flex flex-wrap items-center justify-between gap-5 ${login ? "" : "border-b border-gray-200 pb-5"} ${className}`}>
+    <nav className={`flex w-full flex-wrap items-center justify-between gap-5 px-5 py-5 sm:px-8 ${login ? "" : "border-b border-gray-200"}`}>
       <Link href="/" className="flex items-center gap-3">
         <span className="text-xl font-bold">
           Knight<span className="text-(--color-scarlet)">Connect</span>
@@ -53,7 +54,15 @@ export function Navbar({ className = "", login = false }: { className?: string; 
         <span className="text-sm font-medium text-gray-500">Rutgers University</span>
       ) : (
         <div className="flex flex-wrap items-center gap-6 text-sm font-medium">
-          <span className="text-gray-500">Opportunity</span>
+          <Link
+            href="/opportunities"
+            aria-current={opportunityActive ? "page" : undefined}
+            className={opportunityActive
+              ? "text-(--color-scarlet)"
+              : "text-gray-600 transition hover:text-(--color-scarlet)"}
+          >
+            Opportunity
+          </Link>
           <span className="text-gray-500">Post</span>
 
           <Link
@@ -61,7 +70,7 @@ export function Navbar({ className = "", login = false }: { className?: string; 
             aria-current={requestsActive ? "page" : undefined}
             className={
               requestsActive
-                ? "border-b-2 border-(--color-scarlet) pb-1 font-semibold text-(--color-scarlet)"
+                ? "text-(--color-scarlet)"
                 : "text-gray-600 transition hover:text-(--color-scarlet)"
             }
           >
