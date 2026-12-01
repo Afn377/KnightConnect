@@ -118,6 +118,8 @@ class OpportunityDetailView(generics.RetrieveUpdateAPIView):
         opportunity = self.get_object()
         if opportunity.owner_id != request.user.id:
             raise PermissionDenied("Only the owner can delete this opportunity.")
+        if request.query_params.get("draft_only") == "1" and opportunity.status != Opportunity.Status.DRAFT:
+            raise Conflict("This post is no longer a draft.")
         delete_opportunity(opportunity)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
@@ -151,8 +153,14 @@ class MyOpportunitiesView(generics.ListAPIView):
 
     serializer_class = OpportunitySerializer
 
-    def get_queryset(self):
+    def owned_queryset(self):
         queryset = Opportunity.objects.filter(owner=self.request.user)
+        if opportunity_type := self.request.query_params.get("type"):
+            queryset = queryset.filter(opportunity_type=opportunity_type)
+        return queryset
+
+    def get_queryset(self):
+        queryset = self.owned_queryset()
         if status_filter := self.request.query_params.get("status"):
             condition = effective_status_filter(status_filter)
             if condition is None:
@@ -162,7 +170,7 @@ class MyOpportunitiesView(generics.ListAPIView):
 
     def list(self, request, *args, **kwargs):
         response = super().list(request, *args, **kwargs)
-        response.data["counts"] = status_counts(Opportunity.objects.filter(owner=request.user))
+        response.data["counts"] = status_counts(self.owned_queryset())
         return response
 
 

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { CalendarDays, Puzzle } from "lucide-react";
+import { ConnectButton } from "./connect-button";
 import { OpportunityPoster, type Poster } from "./opportunity-poster";
 
 export type CatalogItem = { slug: string; name: string };
@@ -7,6 +8,10 @@ export type CatalogEvent = CatalogItem & { starts_at: string; ends_at: string };
 
 export type Opportunity = {
   id: string;
+  is_owner: boolean;
+  spots_remaining: number;
+  status: string;
+  expires_at: string | null;
   title: string;
   event: CatalogItem | null;
   commitment: string;
@@ -79,10 +84,13 @@ export function OpportunityCard({ opportunity, event, detailsHref }: { opportuni
       )}
 
       <footer className="mt-auto">
-        <Link href={detailsHref} aria-label={`View details for ${title}`}
-          className="mb-3 block rounded-md border border-gray-300 px-3 py-2 text-center text-sm font-medium hover:bg-gray-50 hover:text-(--color-scarlet)">
-          View details
-        </Link>
+        <div className={`mb-3 grid gap-2 ${opportunity.is_owner ? "" : "grid-cols-2"}`}>
+          <Link href={detailsHref} aria-label={`View details for ${title}`}
+            className="block rounded-md border border-gray-300 px-3 py-2 text-center text-sm font-medium hover:bg-gray-50 hover:text-(--color-scarlet)">
+            View details
+          </Link>
+          <ConnectButton opportunity={opportunity} label="Connect" />
+        </div>
         <div className="border-t border-gray-200 pt-3">
           <p className="mb-1.5 text-xs text-gray-600">Posted by</p>
           <OpportunityPoster owner={owner} />

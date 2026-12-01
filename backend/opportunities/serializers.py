@@ -175,7 +175,7 @@ class OpportunitySerializer(serializers.ModelSerializer):
         return event
 
     def validate_expires_at(self, expires_at):
-        if expires_at <= timezone.now():
+        if expires_at is not None and expires_at <= timezone.now():
             raise serializers.ValidationError("Expiry must be in the future.")
         return expires_at
 

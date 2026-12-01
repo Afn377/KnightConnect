@@ -5,13 +5,40 @@ import { usePathname } from "next/navigation";
 import { UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
 export function Navbar({ login = false }: { login?: boolean }) {
   const pathname = usePathname();
   const opportunityActive = pathname === "/opportunities" || pathname.startsWith("/opportunities/");
+  const postActive = pathname === "/posts" || pathname.startsWith("/posts/");
   const requestsActive = pathname === "/requests";
   const profileActive = pathname === "/profile";
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState("");
   const profileMenuRef = useRef<HTMLDivElement>(null);
+
+  async function signOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    setSignOutError("");
+
+    try {
+      const csrf = await fetch(`${API_URL}/api/auth/csrf/`, { credentials: "include" });
+      if (!csrf.ok) throw new Error();
+      const { csrf_token: token } = await csrf.json();
+      const response = await fetch(`${API_URL}/api/auth/logout/`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "X-CSRFToken": token },
+      });
+      if (!response.ok) throw new Error();
+      window.location.replace("/login");
+    } catch {
+      setSignOutError("Could not sign out. Please try again.");
+      setSigningOut(false);
+    }
+  }
 
   useEffect(() => {
     if (!isProfileMenuOpen) {
@@ -63,7 +90,13 @@ export function Navbar({ login = false }: { login?: boolean }) {
           >
             Opportunity
           </Link>
-          <span className="text-gray-500">Post</span>
+          <Link
+            href="/posts"
+            aria-current={postActive ? "page" : undefined}
+            className={postActive ? "text-(--color-scarlet)" : "text-gray-600 transition hover:text-(--color-scarlet)"}
+          >
+            Post
+          </Link>
 
           <Link
             href="/requests"
@@ -98,6 +131,15 @@ export function Navbar({ login = false }: { login?: boolean }) {
                 >
                   View Profile
                 </Link>
+                <button
+                  type="button"
+                  onClick={signOut}
+                  disabled={signingOut}
+                  className="block w-full px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 disabled:opacity-60"
+                >
+                  {signingOut ? "Signing out…" : "Sign out"}
+                </button>
+                {signOutError && <p role="alert" className="px-4 pb-2 text-xs text-red-700">{signOutError}</p>}
               </div>
             )}
           </div>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { Navbar } from "@/components/navbar";
+import { ConnectButton } from "../connect-button";
 import type { CatalogItem, Opportunity } from "../opportunity-card";
 import { OpportunityPoster } from "../opportunity-poster";
 
@@ -22,7 +23,6 @@ type Details = Opportunity & {
   confirmed: number;
   team_capacity: number;
   created_at: string;
-  expires_at: string | null;
 };
 
 function formatTime(time: string) {
@@ -40,8 +40,10 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function OpportunityDetails() {
   const { id } = useParams<{ id: string }>();
-  const browseQuery = new URLSearchParams(useSearchParams().get("browse") ?? "").toString();
-  const backHref = browseQuery ? `/opportunities?${browseQuery}` : "/opportunities";
+  const params = useSearchParams();
+  const fromPosts = params.get("from") === "posts";
+  const browseQuery = new URLSearchParams(params.get("browse") ?? "").toString();
+  const backHref = fromPosts ? "/posts" : browseQuery ? `/opportunities?${browseQuery}` : "/opportunities";
   const [retry, setRetry] = useState(0);
   const key = `${id}:${retry}`;
   const [result, setResult] = useState<{ key: string; post?: Details; error?: string; signIn?: boolean }>();
@@ -89,7 +91,7 @@ function OpportunityDetails() {
   return (
     <>
       <Link href={backHref} className="mb-5 inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-(--color-scarlet)">
-        <ArrowLeft aria-hidden="true" size={16} /> Back to opportunities
+        <ArrowLeft aria-hidden="true" size={16} /> {fromPosts ? "Back to posts" : "Back to opportunities"}
       </Link>
       {!current && <p role="status" className="text-sm text-gray-600">Loading opportunity…</p>}
       {current?.error && (
@@ -175,6 +177,7 @@ function OpportunityDetails() {
               )}
               <h2 className="font-bold">Team status</h2>
               <p className="mt-1 text-gray-700">{post.confirmed} of {post.team_capacity} teammates confirmed</p>
+              {!post.is_owner && <div className="mt-4"><ConnectButton opportunity={post} label="Send request" /></div>}
             </aside>
           </div>
         </>

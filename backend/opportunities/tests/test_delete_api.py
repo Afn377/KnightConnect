@@ -41,7 +41,14 @@ class DeleteOpportunityTests(APITestCase):
     def test_deletes_drafts_too(self):
         draft = make_opportunity(owner=self.owner, status="draft")
 
-        self.assertEqual(self.delete(draft).status_code, 204)
+        self.assertEqual(self.client.delete(f"/api/opportunities/{draft.id}/?draft_only=1").status_code, 204)
+        self.assertFalse(Opportunity.objects.filter(pk=draft.pk).exists())
+
+    def test_draft_only_delete_rejects_published_post(self):
+        response = self.client.delete(f"/api/opportunities/{self.opportunity.id}/?draft_only=1")
+
+        self.assertEqual(response.status_code, 409)
+        self.assertTrue(Opportunity.objects.filter(pk=self.opportunity.pk).exists())
 
     def test_non_owner_is_forbidden(self):
         self.login(make_user())
