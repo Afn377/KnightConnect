@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UserRound } from "lucide-react";
@@ -7,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
-export function Navbar({ login = false }: { login?: boolean }) {
+export function Navbar({ login = false, avatarUrl }: { login?: boolean; avatarUrl?: string | null }) {
   const pathname = usePathname();
   const opportunityActive = pathname === "/opportunities" || pathname.startsWith("/opportunities/");
   const postActive = pathname === "/posts" || pathname.startsWith("/posts/");
@@ -18,6 +19,28 @@ export function Navbar({ login = false }: { login?: boolean }) {
   const [signOutError, setSignOutError] = useState("");
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const profileButtonRef = useRef<HTMLButtonElement>(null);
+  const [savedAvatarUrl, setSavedAvatarUrl] = useState<string | null>(null);
+  const photo = avatarUrl === undefined ? savedAvatarUrl : avatarUrl;
+
+  useEffect(() => {
+    if (login || avatarUrl !== undefined) return;
+
+    const controller = new AbortController();
+    fetch(`${API_URL}/api/me/`, {
+      credentials: "include",
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then((response) => response.ok ? response.json() : null)
+      .then((profile: { avatar_url?: string | null } | null) => {
+        if (!controller.signal.aborted) setSavedAvatarUrl(profile?.avatar_url ?? null);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSavedAvatarUrl(null);
+      });
+
+    return () => controller.abort();
+  }, [avatarUrl, login, pathname]);
 
   async function signOut() {
     if (signingOut) return;
@@ -123,7 +146,10 @@ export function Navbar({ login = false }: { login?: boolean }) {
               onClick={() => setIsProfileMenuOpen((open) => !open)}
               className={`flex h-12 w-12 items-center justify-center rounded-full bg-gray-200 text-(--color-nav-icon) ${profileActive ? "ring-2 ring-(--color-scarlet)" : ""} transition hover:bg-gray-300`}
             >
-              <UserRound size={20} />
+              {photo ? (
+                <Image src={photo} alt="" width={48} height={48}
+                  className="size-12 rounded-full object-cover" unoptimized />
+              ) : <UserRound aria-hidden="true" size={20} />}
             </button>
 
             {isProfileMenuOpen && (
