@@ -1,5 +1,6 @@
 "use client";
 
+import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
@@ -29,11 +30,16 @@ function FilterSelect({ label, value, options, onChange }: {
   onChange: (value: string) => void;
 }) {
   return (
-    <label className="grid gap-1.5 text-sm font-medium">
+    <label className="grid min-w-0 gap-2 text-sm font-medium">
       {label}
-      <select className={selectClass} value={value} onChange={(event) => onChange(event.target.value)}>
-        {options.map(({ value, name }) => <option key={value} value={value}>{name}</option>)}
-      </select>
+      <span className="relative min-w-0">
+        <select className={`${selectClass} appearance-none pr-9`} value={value}
+          onChange={(event) => onChange(event.target.value)}>
+          {options.map(({ value, name }) => <option key={value} value={value}>{name}</option>)}
+        </select>
+        <ChevronDown aria-hidden="true" size={16}
+          className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-gray-600" />
+      </span>
     </label>
   );
 }
@@ -100,9 +106,9 @@ function Browse() {
   return (
     <>
       <div className="grid items-start gap-5 lg:grid-cols-[13rem_minmax(0,1fr)]">
-        <aside aria-label="Filters" className="grid gap-3 rounded-lg bg-gray-100 p-3.5">
+        <aside aria-label="Filters" className="grid gap-4 rounded-lg bg-gray-100 p-4">
           <h2 className="font-bold">Filters</h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
             <FilterSelect label="Location" value={location} onChange={(value) => update({ location: value })}
               options={[{ value: "", name: "Any location" }, { value: "in_person", name: "In person" }, { value: "virtual", name: "Virtual" }, { value: "hybrid", name: "Hybrid" }]} />
             <FilterSelect label="Event status" value={status} onChange={(value) => update({ status: value })}
@@ -113,7 +119,7 @@ function Browse() {
               options={[{ value: "", name: "Any skill" }, ...skills.map(({ slug, name }) => ({ value: slug, name }))]} />
           </div>
           {catalogError && current && !current.error && (
-            <p className="text-xs text-gray-700">Some filters couldn’t load. <button type="button" className="underline" onClick={() => setRetry((value) => value + 1)}>Retry</button></p>
+            <p className="text-xs text-gray-700">Some filters couldn&apos;t load. <button type="button" className="underline" onClick={() => setRetry((value) => value + 1)}>Retry</button></p>
           )}
           <button type="button" onClick={() => update(Object.fromEntries(filterKeys.map((key) => [key, ""])))}
             className="rounded-md bg-(--color-scarlet) px-3 py-2 text-sm font-semibold text-white hover:bg-(--color-scarlet-dark)">
@@ -128,11 +134,15 @@ function Browse() {
             </h2>
             <label className="flex items-center gap-2 text-sm font-medium text-gray-600">
               Sort
-              <select className={selectClass} value={params.get("sort") || "best_match"}
-                onChange={(event) => update({ sort: event.target.value })}>
-                <option value="best_match">Best match</option>
-                <option value="newest">Newest</option>
-              </select>
+              <span className="relative">
+                <select className={`${selectClass} appearance-none pr-9`} value={params.get("sort") || "best_match"}
+                  onChange={(event) => update({ sort: event.target.value })}>
+                  <option value="best_match">Best match</option>
+                  <option value="newest">Newest</option>
+                </select>
+                <ChevronDown aria-hidden="true" size={16}
+                  className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-gray-600" />
+              </span>
             </label>
           </div>
           {!current && <p role="status" className="rounded-lg border border-gray-200 bg-white p-5 text-sm">Loading opportunities…</p>}
