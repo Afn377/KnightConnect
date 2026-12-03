@@ -1,8 +1,21 @@
-from django.db.models import Count, Prefetch, Q
+from django.db.models import (
+    Case,
+    Count,
+    FilteredRelation,
+    IntegerField,
+    OuterRef,
+    Prefetch,
+    Q,
+    Subquery,
+    Value,
+    When,
+)
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from accounts.models import User
 from catalog.models import Interest
+from connections.models import ConnectionRequest
 
 from .models import Opportunity, OpportunityRole, OpportunitySkill
 
@@ -21,23 +34,49 @@ def with_details(queryset):
     )
 
 
-def with_match_fields(queryset):
-    """Load the fields and relations used by the matching engine."""
+def with_match_fields(queryset, viewer):
+    """Load matching and card data together so the ranked page can be reused."""
     roles = OpportunityRole.objects.select_related("role").only(
-        "opportunity_id", "role_id", "role__name"
+        "opportunity_id", "role_id", "notes", "role__slug", "role__name"
     ).order_by("role__name")
     skills = OpportunitySkill.objects.select_related("skill").only(
-        "opportunity_id", "skill_id", "skill__name", "requirement_type"
+        "opportunity_id", "skill_id", "skill__slug", "skill__name", "requirement_type"
     ).order_by("skill__name")
-    return queryset.select_related("event").only(
-        "owner_id", "event_id", "event__name", "event__starts_at", "event__ends_at",
-        "team_capacity", "availability", "commitment", "event_availability",
+    opportunities = queryset.select_related("owner", "event").only(
+        "id", "owner_id", "owner__display_name", "owner__major", "owner__year", "owner__avatar",
+        "event_id", "event__slug", "event__name", "event__starts_at", "event__ends_at",
+        "event__recruiting_ends_at", "event__is_active", "title", "description", "project_ideas",
+        "required_availability", "location_type", "opportunity_type", "availability",
+        "event_availability", "commitment", "status", "close_reason", "team_capacity",
+        "expires_at", "draft_step", "created_at",
     ).annotate(
-        accepted_count=Count(
-            "connection_requests", filter=Q(connection_requests__status="accepted"), distinct=True
+        accepted_requests=FilteredRelation(
+            "connection_requests", condition=Q(connection_requests__status="accepted")
         )
-    ).prefetch_related(
-        Prefetch("interests", queryset=Interest.objects.only("name")),
+    ).annotate(
+        accepted_count=Count("accepted_requests", distinct=True)
+    )
+    pending_count = (
+        ConnectionRequest.objects.filter(
+            opportunity_id=OuterRef("pk"), status=ConnectionRequest.Status.PENDING
+        )
+        .order_by()
+        .values("opportunity_id")
+        .annotate(total=Count("pk"))
+        .values("total")
+    )
+    opportunities = opportunities.annotate(
+        pending_count=Case(
+            When(
+                owner_id=viewer.pk,
+                then=Coalesce(Subquery(pending_count), Value(0)),
+            ),
+            default=Value(0),
+            output_field=IntegerField(),
+        )
+    )
+    return opportunities.prefetch_related(
+        Prefetch("interests", queryset=Interest.objects.only("slug", "name")),
         Prefetch("roles", queryset=roles),
         Prefetch("opportunity_skills", queryset=skills),
     )

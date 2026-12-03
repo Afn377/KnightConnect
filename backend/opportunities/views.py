@@ -75,16 +75,11 @@ class OpportunityListView(generics.ListCreateAPIView):
         queryset = self.filter_queryset(self.get_queryset())
 
         if sort == "best_match":
-            opportunities = describe_matches(list(with_match_fields(queryset)), request.user)
+            opportunities = describe_matches(
+                list(with_match_fields(queryset, viewer=request.user)), request.user
+            )
             opportunities.sort(key=lambda o: o.match["score"] if o.match else -1, reverse=True)
-            ranked_page = self.paginate_queryset(opportunities)
-            cards = with_details(queryset).in_bulk([item.pk for item in ranked_page])
-            page = []
-            for item in ranked_page:
-                if item.pk in cards:
-                    card = cards[item.pk]
-                    card.match = item.match
-                    page.append(card)
+            page = self.paginate_queryset(opportunities)
         else:
             page = describe_matches(self.paginate_queryset(with_details(queryset)), request.user)
 

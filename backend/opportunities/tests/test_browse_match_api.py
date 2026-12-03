@@ -1,7 +1,9 @@
 from accounts.models import UserSkill
 from catalog.models import Interest, Role, Skill
+from connections.models import ConnectionRequest
 from core.testing import APITestCase, make_opportunity, make_user
-from opportunities.models import OpportunityRole, OpportunitySkill
+from opportunities.models import Opportunity, OpportunityRole, OpportunitySkill
+from opportunities.queries import with_match_fields
 
 
 class BrowseMatchTests(APITestCase):
@@ -60,6 +62,41 @@ class BrowseMatchTests(APITestCase):
         make_opportunity(owner=self.viewer)
 
         self.assertIsNone(self.results()[0]["match"])
+
+    def test_own_posts_keep_pending_request_count_in_best_match_results(self):
+        opportunity = make_opportunity(owner=self.viewer)
+        ConnectionRequest.objects.create(
+            opportunity=opportunity,
+            sender=make_user(),
+            recipient=self.viewer,
+            kind=ConnectionRequest.Kind.JOIN,
+            status=ConnectionRequest.Status.PENDING,
+        )
+
+        result = next(item for item in self.results() if item["id"] == str(opportunity.pk))
+
+        self.assertEqual(result["pending_requests"], 1)
+
+    def test_matching_fields_count_only_accepted_requests(self):
+        opportunity = self.post("Request counts", good_fit=False)
+        for status in (
+            ConnectionRequest.Status.ACCEPTED,
+            ConnectionRequest.Status.PENDING,
+            ConnectionRequest.Status.DECLINED,
+        ):
+            ConnectionRequest.objects.create(
+                opportunity=opportunity,
+                sender=make_user(),
+                recipient=opportunity.owner,
+                kind=ConnectionRequest.Kind.JOIN,
+                status=status,
+            )
+
+        matched_opportunity = with_match_fields(
+            Opportunity.objects.filter(pk=opportunity.pk), viewer=self.viewer
+        ).get()
+
+        self.assertEqual(matched_opportunity.accepted_count, 1)
 
     def test_sorts_by_best_match_by_default(self):
         self.post("Good fit", good_fit=True)

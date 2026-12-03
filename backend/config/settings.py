@@ -16,6 +16,8 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 load_dotenv(BASE_DIR / ".env")
+load_dotenv(BASE_DIR.parent / ".env.local")
+load_dotenv(BASE_DIR.parent / ".env")
 
 
 def env_bool(name, default=False):
