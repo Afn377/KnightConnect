@@ -11,8 +11,8 @@ from .emails import send_connection_accepted_emails
 from .models import ConnectionFeedback, ConnectionRequest
 
 
-def send_request(*, opportunity, sender, recipient, kind, opportunity_role=None, message=""):
-    """Create a pending request after checking it doesn't duplicate an existing connection."""
+def _check_request_conflicts(*, opportunity, sender, recipient, kind):
+    """Reject an existing pending pair or a candidate already on the team."""
     candidate = sender if kind == ConnectionRequest.Kind.JOIN else recipient
     between_pair = Q(sender=sender, recipient=recipient) | Q(sender=recipient, recipient=sender)
     on_opportunity = ConnectionRequest.objects.filter(opportunity=opportunity)
@@ -25,8 +25,17 @@ def send_request(*, opportunity, sender, recipient, kind, opportunity_role=None,
     if on_opportunity.filter(already_member, status=ConnectionRequest.Status.ACCEPTED).exists():
         raise Conflict("This student is already on the team.")
 
+
+def send_request(*, opportunity, sender, recipient, kind, opportunity_role=None, message=""):
+    """Create a pending request after rechecking the opportunity under its row lock."""
     try:
         with transaction.atomic():
+            opportunity = Opportunity.objects.select_for_update().get(pk=opportunity.pk)
+            if not opportunity.is_active:
+                raise Conflict("This opportunity is no longer accepting requests.")
+            if opportunity.is_full:
+                raise Conflict("This team is already full.")
+            _check_request_conflicts(opportunity=opportunity, sender=sender, recipient=recipient, kind=kind)
             request = ConnectionRequest.objects.create(
                 opportunity=opportunity,
                 opportunity_role=opportunity_role,

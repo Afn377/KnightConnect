@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models.functions import Greatest, Least
 
 from core.models import TimeStampedModel, UUIDModel
 from opportunities.models import Opportunity, OpportunityRole
@@ -67,7 +68,9 @@ class ConnectionRequest(UUIDModel, TimeStampedModel):
                 name="connreq_not_self",
             ),
             models.UniqueConstraint(
-                fields=["opportunity", "sender", "recipient"],
+                models.F("opportunity_id"),
+                Least("sender_id", "recipient_id"),
+                Greatest("sender_id", "recipient_id"),
                 condition=models.Q(status="pending"),
                 name="connreq_one_pending_per_pair",
             ),
