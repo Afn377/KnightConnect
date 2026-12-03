@@ -1,9 +1,11 @@
-from django.db.models import Q
+from django.db.models import Count, Prefetch, Q
 from rest_framework import generics, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
+from accounts.models import UserSkill
 from core.throttles import ScopedRateThrottle
+from opportunities.models import Opportunity, OpportunityRole, OpportunitySkill
 
 from .models import ConnectionRequest
 from .serializers import ConnectionFeedbackSerializer, ConnectionRequestSerializer, SendRequestSerializer
@@ -11,23 +13,38 @@ from .services import accept_request, cancel_request, decline_request, rate_conn
 
 
 def requests_involving(user):
+    opportunity_queryset = Opportunity.objects.select_related("event").annotate(
+        accepted_count=Count(
+            "connection_requests",
+            filter=Q(connection_requests__status=ConnectionRequest.Status.ACCEPTED),
+        )
+    )
     return ConnectionRequest.objects.filter(Q(sender=user) | Q(recipient=user)).select_related(
-        "opportunity", "opportunity_role__role", "sender", "recipient"
+        "opportunity_role__role", "sender", "recipient"
     ).prefetch_related(
+        Prefetch("opportunity", queryset=opportunity_queryset),
         "sender__contact_methods",
         "recipient__contact_methods",
         "feedback",
-        "opportunity__opportunity_skills__skill",
-        "opportunity__roles__role",
+        Prefetch(
+            "opportunity__opportunity_skills",
+            queryset=OpportunitySkill.objects.select_related("skill"),
+        ),
+        Prefetch(
+            "opportunity__roles",
+            queryset=OpportunityRole.objects.select_related("role"),
+        ),
         "opportunity__interests",
-        "sender__user_skills__skill",
+        Prefetch("sender__user_skills", queryset=UserSkill.objects.select_related("skill")),
         "sender__preferred_roles",
         "sender__interests",
         "sender__interested_events",
-        "recipient__user_skills__skill",
+        "sender__event_interests",
+        Prefetch("recipient__user_skills", queryset=UserSkill.objects.select_related("skill")),
         "recipient__preferred_roles",
         "recipient__interests",
         "recipient__interested_events",
+        "recipient__event_interests",
     )
 
 
@@ -37,11 +54,11 @@ LIVE = [ConnectionRequest.Status.PENDING, ConnectionRequest.Status.ACCEPTED]
 def request_tab_counts(user):
     """Counts for the Sent, Received, and History tabs on the Request page."""
     mine = ConnectionRequest.objects.filter(Q(sender=user) | Q(recipient=user))
-    return {
-        "sent": mine.filter(sender=user, status__in=LIVE).count(),
-        "received": mine.filter(recipient=user, status__in=LIVE).count(),
-        "history": mine.exclude(status__in=LIVE).count(),
-    }
+    return mine.aggregate(
+        sent=Count("pk", filter=Q(sender=user, status__in=LIVE)),
+        received=Count("pk", filter=Q(recipient=user, status__in=LIVE)),
+        history=Count("pk", filter=~Q(status__in=LIVE)),
+    )
 
 
 class ConnectionRequestListView(generics.ListAPIView):

@@ -15,13 +15,13 @@ Matching runs in three steps:
 from dataclasses import dataclass, field
 
 from django.conf import settings
-from django.db.models import Q
+from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q
 
-from accounts.models import User
+from accounts.models import User, UserSkill
 from connections.models import ConnectionRequest
 from core.choices import AvailabilitySlot, Commitment
 from core.windows import WHOLE_DAY, event_dates, window_ranges
-from opportunities.models import OpportunitySkill
+from opportunities.models import OpportunityRole, OpportunitySkill
 from opportunities.queries import browsable_by, with_details
 
 LIVE_STATUSES = [ConnectionRequest.Status.PENDING, ConnectionRequest.Status.ACCEPTED]
@@ -271,7 +271,11 @@ def score(requirements, profile):
 
 def _profile_prefetches(queryset):
     return queryset.prefetch_related(
-        "user_skills__skill", "preferred_roles", "interests", "interested_events", "event_interests"
+        Prefetch("user_skills", queryset=UserSkill.objects.select_related("skill")),
+        "preferred_roles",
+        "interests",
+        "interested_events",
+        "event_interests",
     )
 
 
@@ -285,12 +289,22 @@ def rank_candidates(opportunity, *, limit=None):
     involved = ConnectionRequest.objects.filter(opportunity=opportunity, status__in=LIVE_STATUSES)
     excluded_ids = set(involved.values_list("sender", flat=True)) | set(involved.values_list("recipient", flat=True))
     excluded_ids.add(opportunity.owner_id)
-
-    candidates = _profile_prefetches(
-        User.objects.visible_to(opportunity.owner).filter(open_to_requests=True).exclude(pk__in=excluded_ids)
-    )
-
     requirements = requirements_for(opportunity)
+
+    candidate_queryset = User.objects.visible_to(opportunity.owner).filter(open_to_requests=True).exclude(
+        pk__in=excluded_ids
+    )
+    required_skill_ids = list(requirements.required_skills)
+    if required_skill_ids:
+        candidate_queryset = candidate_queryset.annotate(
+            required_skill_count=Count(
+                "user_skills__skill_id",
+                filter=Q(user_skills__skill_id__in=required_skill_ids),
+                distinct=True,
+            )
+        ).filter(required_skill_count=len(required_skill_ids))
+    candidates = _profile_prefetches(candidate_queryset)
+
     matches = []
     for candidate in candidates.order_by("created_at", "id"):
         profile = profile_for(candidate)
@@ -306,15 +320,28 @@ def rank_candidates(opportunity, *, limit=None):
 def rank_opportunities(student, *, limit=None):
     """Rank open opportunities ``student`` could join, best fit first."""
     limit = limit or settings.MATCHING_RESULT_LIMIT
+    student = _profile_prefetches(User.objects.filter(pk=student.pk)).get()
+    profile = profile_for(student)
+
     already_involved = ConnectionRequest.objects.filter(
         Q(sender=student) | Q(recipient=student), status__in=LIVE_STATUSES
     ).values("opportunity")
+    missing_required_skills = OpportunitySkill.objects.filter(
+        opportunity_id=OuterRef("pk"),
+        requirement_type=OpportunitySkill.Requirement.REQUIRED,
+    ).exclude(skill_id__in=profile.skills)
+    has_open_roles = OpportunityRole.objects.filter(opportunity_id=OuterRef("pk"))
     opportunities = with_details(
         browsable_by(student).exclude(owner=student).exclude(pk__in=already_involved)
+    ).annotate(
+        has_missing_required_skills=Exists(missing_required_skills),
+        has_open_roles=Exists(has_open_roles),
+    ).filter(
+        has_missing_required_skills=False,
+        has_open_roles=True,
+        team_capacity__gt=F("accepted_count") + 1,
     ).order_by("-created_at")
 
-    student = _profile_prefetches(User.objects.filter(pk=student.pk)).get()
-    profile = profile_for(student)
     matches = []
     for opportunity in opportunities:
         requirements = requirements_for(opportunity)
