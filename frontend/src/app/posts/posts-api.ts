@@ -1,4 +1,4 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+import { API_URL, errorText } from "@/lib/api";
 
 export type CatalogEntry = { slug: string; name: string };
 export type EventEntry = CatalogEntry & {
@@ -58,10 +58,8 @@ export async function postsApi<T>(path: string, options: RequestInit = {}): Prom
   }
   const body = await response.json().catch(() => null);
   if (!response.ok) {
-    const values = body && typeof body === "object" ? Object.values(body).flat() : [];
-    const message = values.find((value) => typeof value === "string");
     throw new PostsApiError(
-      typeof message === "string" ? message : "Could not complete the request. Please try again.",
+      errorText(response.status, body),
       response.status,
       Object.keys(body ?? {}).find((key) => key !== "detail" && key !== "non_field_errors"),
     );

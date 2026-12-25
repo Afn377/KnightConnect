@@ -8,10 +8,9 @@ import { MaybeLink, RequestCard } from "@/components/request-card";
 import { SafetyMenu } from "@/components/safety-menu";
 import { StudentAvatar } from "@/components/student-avatar";
 import { api, ApiError } from "@/lib/api";
+import { studentDetails } from "@/lib/students";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 type Tab = "received" | "sent" | "history";
 
@@ -73,31 +72,8 @@ type RequestsResponse = {
   next: string | null;
 };
 
-async function getErrorMessage(response: Response): Promise<string> {
-  try {
-    const data: unknown = await response.json();
-
-    if (typeof data === "object" && data !== null) {
-      const record = data as Record<string, unknown>;
-
-      if (typeof record.detail === "string") {
-        return record.detail;
-      }
-
-      const first = Object.values(record)[0];
-
-      if (typeof first === "string") return first;
-
-      if (Array.isArray(first)) {
-        return first.map(String).join(", ");
-      }
-    }
-  } catch {
-    // Use the fallback error message.
-  }
-
-  return `Request failed (${response.status}).`;
-}
+// Names that aren't just the API's word with a capital letter.
+const CONTACT_LABELS: Record<string, string> = { github: "GitHub", linkedin: "LinkedIn" };
 
 function studentName(student: Student | null | undefined): string {
   return (
@@ -163,7 +139,7 @@ function getContacts(
   if (Array.isArray(methods)) {
     return methods
       .map((method) => ({
-        label: readable(
+        label: CONTACT_LABELS[method.kind ?? ""] ?? readable(
           method.label || method.type || method.kind || "Contact"
         ),
         value: String(method.value || method.handle || ""),
@@ -193,8 +169,11 @@ export default function RequestsPage() {
   const [result, setResult] = useState<{ key: string; data?: RequestsResponse; error?: string; signedOut?: boolean }>();
   const [counts, setCounts] = useState<RequestsResponse["counts"]>();
   const [actionError, setActionError] = useState<{ id: string; message: string }>();
+  const [notice, setNotice] = useState("");
+  const noticeText = useRef<HTMLParagraphElement>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [selectedContact, setSelectedContact] = useState<ConnectionRequest | null>(null);
+  const [copied, setCopied] = useState("");
 
   const key = `${activeTab}:${page}:${revision}`;
   const current = result?.key === key ? result : undefined;
@@ -211,60 +190,66 @@ export default function RequestsPage() {
     });
     if (activeTab !== "history") query.set("box", activeTab === "sent" ? "outgoing" : "incoming");
 
-    async function loadRequests() {
-      try {
-        const response = await fetch(`${API_URL}/api/requests/?${query}`, {
-          credentials: "include",
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        if (controller.signal.aborted) return;
-        // DRF returns 404 when an action empties the last page.
-        if (response.status === 404 && page > 1) {
-          setPage(page - 1);
-          return;
-        }
-        if (response.status === 401 || response.status === 403) {
-          setCounts(undefined);
-          setResult({ key, error: "Please log in to view your connection requests.", signedOut: true });
-          return;
-        }
-        if (!response.ok) throw new Error(await getErrorMessage(response));
-
-        const data: RequestsResponse = await response.json();
+    api<RequestsResponse>(`requests/?${query}`, { signal: controller.signal })
+      .then((data) => {
         if (controller.signal.aborted) return;
         setCounts(data.counts);
         setResult({ key, data });
-      } catch (caught) {
+      })
+      .catch((caught) => {
         if (controller.signal.aborted) return;
-        setResult({
-          key,
-          error: caught instanceof Error ? caught.message : "Could not load requests.",
-        });
-      }
-    }
-
-    void loadRequests();
+        const status = caught instanceof ApiError ? caught.status : 0;
+        // DRF returns 404 when an action empties the last page.
+        if (status === 404 && page > 1) {
+          setPage(page - 1);
+        } else if (status === 401) {
+          setCounts(undefined);
+          setResult({ key, error: "Sign in to view your connection requests.", signedOut: true });
+        } else {
+          setResult({ key, error: caught instanceof Error ? caught.message : "Could not load requests." });
+        }
+      });
     return () => controller.abort();
   }, [activeTab, key, page]);
 
+  // The button that was pressed is gone by then, so the result takes focus.
+  useEffect(() => {
+    if (notice) noticeText.current?.focus();
+  }, [notice]);
+
+  // This page stays mounted when hidden, so an old message would still be here on the next visit.
+  useLayoutEffect(() => () => {
+    setActionError(undefined);
+    setNotice("");
+  }, []);
+
   function refreshRequests() {
     setActionError(undefined);
+    setNotice("");
     setRevision((value) => value + 1);
   }
 
   async function handleAction(
-    id: string,
+    request: ConnectionRequest,
     action: "accept" | "decline" | "cancel"
   ) {
     if (busyId) return;
 
+    const { id } = request;
+    const name = studentName(otherStudent(request));
+    const kind = request.kind === "invite" ? "invitation" : "request";
     setBusyId(id);
     setActionError(undefined);
+    setNotice("");
 
     try {
       await api(`requests/${id}/${action}/`, { method: "POST" });
       refreshRequests();
+      setNotice(
+        action === "accept" ? `You and ${name} are connected. Choose View Contact Details to get in touch.`
+          : action === "decline" ? `You declined ${name}’s ${kind}. It’s in History now.`
+            : `You withdrew your ${kind} to ${name}. It’s in History now.`
+      );
     } catch (caught) {
       setActionError({
         id,
@@ -273,8 +258,8 @@ export default function RequestsPage() {
           : "Could not update the request.",
       });
       // A conflict means the list is out of date: the post stopped recruiting, or the
-      // request was already answered or withdrawn.
-      if (caught instanceof ApiError && caught.status === 409) {
+      // request was already answered, withdrawn or deleted.
+      if (caught instanceof ApiError && [404, 409].includes(caught.status)) {
         setRevision((value) => value + 1);
       }
     } finally {
@@ -308,6 +293,7 @@ export default function RequestsPage() {
   async function copyText(value: string) {
     try {
       await navigator.clipboard.writeText(value);
+      setCopied(value);
     } catch {
       alert(
         "Could not copy automatically. Please copy the text manually."
@@ -346,7 +332,7 @@ export default function RequestsPage() {
                 onClick={refreshRequests}
                 className="mt-2 font-semibold underline"
               >
-                Try again
+                {actionError ? "Dismiss" : "Try again"}
               </button>
             )}
           </div>
@@ -372,6 +358,7 @@ export default function RequestsPage() {
               onClick={() => {
                 if (activeTab === tab) return;
                 setActionError(undefined);
+                setNotice("");
                 setActiveTab(tab);
                 setPage(1);
                 setRevision((value) => value + 1);
@@ -405,6 +392,12 @@ export default function RequestsPage() {
                 : "Requests that were declined, withdrawn, or expired."}
           </p>
 
+          {notice && (
+            <p ref={noticeText} tabIndex={-1} role="status" className="mb-4 text-sm text-green-700 focus:outline-none">
+              {notice}
+            </p>
+          )}
+
           {loading ? (
             <p role="status" className="rounded-lg border border-gray-200 bg-white p-5 text-sm text-gray-600">
               Loading requests…
@@ -424,10 +417,10 @@ export default function RequestsPage() {
                     name={studentName(student)}
                     avatarUrl={student?.avatar_url}
                     studentHref={studentHref(student)}
-                    studentDetails={[student?.major, student?.year && readable(student.year)].filter(Boolean).join(" · ") || "Rutgers Student"}
+                    studentDetails={studentDetails(student ?? {}) || "Rutgers student"}
                     opportunity={request.opportunity?.title || "Opportunity unavailable"}
                     opportunityHref={request.opportunity?.id ? `/opportunities/${request.opportunity.id}?from=requests` : undefined}
-                    opportunityDetails={role ? `${kind} · ${readable(role)}` : kind}
+                    opportunityDetails={role ? `${kind} · ${role}` : kind}
                     message={request.message || "No message included."}
                     fit={getFitDescriptions(request.fit)}
                     status={request.status}
@@ -438,10 +431,13 @@ export default function RequestsPage() {
                     menu={student?.id && (
                       <SafetyMenu studentId={student.id} name={studentName(student)} onBlocked={refreshRequests} />
                     )}
-                    onAccept={() => handleAction(request.id, "accept")}
-                    onDecline={() => handleAction(request.id, "decline")}
-                    onWithdraw={() => handleAction(request.id, "cancel")}
-                    onContact={() => setSelectedContact(request)}
+                    onAccept={() => handleAction(request, "accept")}
+                    onDecline={() => handleAction(request, "decline")}
+                    onWithdraw={() => handleAction(request, "cancel")}
+                    onContact={() => {
+                      setCopied("");
+                      setSelectedContact(request);
+                    }}
                   />
                 );
               })}
@@ -479,7 +475,7 @@ export default function RequestsPage() {
           <div className="my-5 flex items-center gap-3 rounded-lg bg-gray-50 p-3">
             <StudentAvatar name={studentName(selectedStudent)} url={selectedStudent?.avatar_url} />
 
-            <div>
+            <div className="min-w-0 break-words">
               <p className="font-semibold">
                 <MaybeLink href={studentHref(selectedStudent)}>
                   {studentName(selectedStudent)}
@@ -496,6 +492,8 @@ export default function RequestsPage() {
           <h3 className="mb-3 font-semibold">
             Contact Details
           </h3>
+
+          <p role="status" className="sr-only">{copied && "Copied."}</p>
 
           {contacts.length > 0 ? (
             <div className="space-y-3">
@@ -525,13 +523,13 @@ export default function RequestsPage() {
 
                   <button
                     type="button"
-                    aria-label={`Copy ${contact.label}`}
+                    aria-label={`${copied === contact.value ? "Copied" : "Copy"} ${contact.label}`}
                     onClick={() =>
                       void copyText(contact.value)
                     }
                     className="shrink-0 rounded-md bg-(--color-scarlet) px-3 py-2 text-xs font-medium text-white hover:bg-(--color-scarlet-dark)"
                   >
-                    Copy
+                    {copied === contact.value ? "Copied" : "Copy"}
                   </button>
                 </div>
               ))}

@@ -20,14 +20,10 @@ function destination(student: Student, next: string | null) {
 }
 
 function authError(error: unknown) {
-  if (!(error instanceof ApiError)) return "Something went wrong. Please try again.";
-  if (error.status !== 429) return error.message;
-  const minutes = Math.ceil(Number(error.message.match(/(\d+) second/)?.[1]) / 60);
-  return `Too many tries. Please wait ${minutes ? `${minutes} ${minutes === 1 ? "minute" : "minutes"}` : "a while"} and try again.`;
+  return error instanceof ApiError ? error.message : "Something went wrong. Please try again.";
 }
 
 function LoginForm() {
-  const router = useRouter();
   const next = safeNextPath(useSearchParams().get("next"));
   const codeInput = useRef<HTMLInputElement>(null);
 
@@ -127,8 +123,9 @@ function LoginForm() {
         method: "POST",
         body: JSON.stringify({ email, code }),
       });
-      // Stay busy until the next page replaces this one.
-      router.replace(destination(user, next));
+      // A full page load, so nothing of the account used before in this tab stays in memory.
+      // Stay busy until it replaces this page.
+      window.location.replace(destination(user, next));
     } catch (err) {
       setError(authError(err));
       setLoading(false);

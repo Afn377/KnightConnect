@@ -52,9 +52,9 @@ async function phoneScreenshot(page: Page, name: string) {
 test("a student fills in their profile, skill levels and contact methods", async ({ browser }) => {
   const page = await newStudent(browser, address("editor"));
   await page.goto("/profile");
-  const editProfile = page.getByRole("button", { name: "Edit", exact: true }).nth(0);
-  const editMatching = page.getByRole("button", { name: "Edit", exact: true }).nth(1);
-  const editContacts = page.getByRole("button", { name: "Edit", exact: true }).nth(2);
+  const editProfile = page.getByRole("button", { name: "Edit name, major, year and bio" });
+  const editMatching = page.getByRole("button", { name: "Edit matching context" });
+  const editContacts = page.getByRole("button", { name: "Edit contact details" });
 
   const profile = page.getByRole("dialog", { name: "Edit Your Profile" });
   await editProfile.click();
@@ -186,6 +186,10 @@ test("a student reports a poster, blocks them, and unblocks them", async ({ brow
   await expect(page.getByText("Your profile doesn’t cover everything this post requires.")).toBeVisible();
   await screenshot(page, "people-post");
   await phoneScreenshot(page, "people-post-phone");
+  await page.getByRole("link", { name: "Pos Ter", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Pos Ter", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "Back to the post" }).click();
+  await expect(page.getByRole("heading", { name: "People Track Dorm Swap" })).toBeVisible();
 
   const menu = page.getByRole("button", { name: "Report or block Pos Ter" });
   await menu.click();
@@ -250,6 +254,7 @@ test("two students connect and say whether it was useful", async ({ browser }) =
   await page.getByRole("link", { name: "Back to requests" }).click();
 
   await card.getByRole("button", { name: "Accept" }).click();
+  await expect(page.getByText("You and Jo Iner are connected.")).toBeFocused();
   await card.getByRole("button", { name: "View Contact Details" }).click();
   const dialog = page.getByRole("dialog", { name: "You’ve connected with Jo Iner!" });
   const link = dialog.getByRole("link", { name: "https://www.linkedin.com/in/jo-iner" });

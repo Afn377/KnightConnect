@@ -16,9 +16,8 @@ import {
   type EventOption,
   type SavedAvailability,
 } from "@/components/event-availability-editor";
+import { api, ApiError } from "@/lib/api";
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 const YEAR_OPTIONS = [
   { value: "freshman", label: "Freshman" },
@@ -105,80 +104,6 @@ type ContactDraft = {
   isNew: boolean;
 };
 
-function getCookie(name: string): string {
-  if (typeof document === "undefined") return "";
-
-  const item = document.cookie
-    .split("; ")
-    .find((cookie) => cookie.startsWith(`${name}=`));
-
-  return item ? decodeURIComponent(item.split("=").slice(1).join("=")) : "";
-}
-
-function errorMessage(data: unknown): string {
-  if (typeof data === "string") return data;
-
-  if (data && typeof data === "object") {
-    const obj = data as Record<string, unknown>;
-
-    if (typeof obj.detail === "string") {
-      return obj.detail;
-    }
-
-    for (const [key, value] of Object.entries(obj)) {
-      if (Array.isArray(value) && value.length) {
-        return `${key}: ${String(value[0])}`;
-      }
-
-      if (typeof value === "string") {
-        return `${key}: ${value}`;
-      }
-    }
-  }
-
-  return "Something went wrong. Please try again.";
-}
-
-async function apiRequest<T>(
-  path: string,
-  options: RequestInit = {},
-): Promise<T> {
-  const method = (options.method || "GET").toUpperCase();
-  const headers = new Headers(options.headers);
-
-  if (method !== "GET" && method !== "HEAD") {
-    const csrfResponse = await fetch(`${API_URL}/api/auth/csrf/`, {
-      credentials: "include",
-    });
-
-    if (!csrfResponse.ok) {
-      throw new Error("Could not get the security token.");
-    }
-
-    const csrfData = await csrfResponse.json();
-
-    headers.set("X-CSRFToken", csrfData.csrf_token || getCookie("csrftoken"));
-  }
-
-  if (options.body && !(options.body instanceof FormData)) {
-    headers.set("Content-Type", "application/json");
-  }
-
-  const response = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers,
-    credentials: "include",
-  });
-
-  const data = await response.json().catch(() => null);
-
-  if (!response.ok) {
-    throw new Error(errorMessage(data));
-  }
-
-  return data as T;
-}
-
 function catalogItems<T>(data: CatalogResponse<T>): T[] {
   if (Array.isArray(data)) return data;
   return Array.isArray(data.results) ? data.results : [];
@@ -228,7 +153,7 @@ function Tags({ items }: { items: string[] }) {
   return (
     <div className="flex flex-wrap gap-2">
       {items.length === 0 ? (
-        <span className="text-sm text-gray-400">Not added yet</span>
+        <span className="text-sm text-gray-600">Not added yet</span>
       ) : (
         items.map((item, index) => (
           <span
@@ -252,10 +177,11 @@ function InfoBox({ title, items }: { title: string; items: string[] }) {
   );
 }
 
-function EditButton({ onClick }: { onClick: () => void }) {
+function EditButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button
       type="button"
+      aria-label={label}
       onClick={onClick}
       className="rounded-md bg-[#CC0033] px-5 py-2 text-sm font-medium text-white transition hover:bg-[#A00028]"
     >
@@ -319,8 +245,7 @@ function ChoiceGroup({
 
       {options.length === 0 ? (
         <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-500">
-          No options available yet. The catalog may need to be populated in
-          Django.
+          These options couldn’t be loaded. Close this and reload the page.
         </p>
       ) : (
         <div className="grid max-h-40 grid-cols-2 gap-2 overflow-y-auto rounded-lg border border-gray-200 p-3">
@@ -415,6 +340,7 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
   const [pageError, setPageError] = useState("");
+  const [signedOut, setSignedOut] = useState(false);
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -441,25 +367,29 @@ export default function ProfilePage() {
   const addContactButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+
     async function loadProfile() {
       try {
-        const me = await apiRequest<Profile>("/api/me/");
+        // Shown together: editing before the contact methods are here could remove them.
+        const [
+          me,
+          [skillsResult, rolesResult, interestsResult, eventsResult, contactsResult],
+        ] = await Promise.all([
+          api<Profile>("me/", options),
+          Promise.allSettled([
+            api<CatalogResponse>("skills/", options),
+            api<CatalogResponse>("roles/", options),
+            api<CatalogResponse>("interests/", options),
+            api<CatalogResponse<EventOption>>("events/", options),
+            api<ContactMethod[]>("me/contact-methods/", options),
+          ]),
+        ]);
+        if (controller.signal.aborted) return;
+
         setPageError("");
         setProfile(me);
-
-        const [
-          skillsResult,
-          rolesResult,
-          interestsResult,
-          eventsResult,
-          contactsResult,
-        ] = await Promise.allSettled([
-          apiRequest<CatalogResponse>("/api/skills/"),
-          apiRequest<CatalogResponse>("/api/roles/"),
-          apiRequest<CatalogResponse>("/api/interests/"),
-          apiRequest<CatalogResponse<EventOption>>("/api/events/"),
-          apiRequest<ContactMethod[]>("/api/me/contact-methods/"),
-        ]);
 
         setCatalog({
           skills:
@@ -488,15 +418,20 @@ export default function ProfilePage() {
             : [],
         );
       } catch (error) {
+        if (controller.signal.aborted) return;
+        const noSession = error instanceof ApiError && error.signedOut;
+        setSignedOut(noSession);
+        if (noSession) setProfile(null);
         setPageError(
           error instanceof Error ? error.message : "Could not load profile.",
         );
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }
 
     void loadProfile();
+    return () => controller.abort();
   }, [retry]);
 
   function openProfileEditor() {
@@ -606,13 +541,13 @@ export default function ProfilePage() {
       if (file) {
         const body = new FormData();
         body.append("image", file);
-        const updated = await apiRequest<{ avatar_url: string }>("/api/me/avatar/", {
+        const updated = await api<{ avatar_url: string }>("me/avatar/", {
           method: "POST",
           body,
         });
         avatarUrl = updated.avatar_url;
       } else {
-        await apiRequest("/api/me/avatar/", { method: "DELETE" });
+        await api("me/avatar/", { method: "DELETE" });
       }
       setProfile((current) => current && { ...current, avatar_url: avatarUrl });
     } catch (error) {
@@ -632,7 +567,7 @@ export default function ProfilePage() {
     setSaveError("");
 
     try {
-      const updated = await apiRequest<Profile>("/api/me/", {
+      const updated = await api<Profile>("me/", {
         method: "PATCH",
         body: JSON.stringify({
           display_name: draftProfile.display_name.trim(),
@@ -674,7 +609,7 @@ export default function ProfilePage() {
     setSaveError("");
 
     try {
-      const updated = await apiRequest<Profile>("/api/me/", {
+      const updated = await api<Profile>("me/", {
         method: "PATCH",
         body: JSON.stringify({
           skills: draftMatching.skills.map((skill) => ({
@@ -712,12 +647,12 @@ export default function ProfilePage() {
 
     setSaving(true);
     setSaveError("");
-    const path = "/api/me/contact-methods/";
+    const path = "me/contact-methods/";
 
     try {
       // Compare with what is saved now, so trying again after a failure
       // part way continues from there and never adds a method twice.
-      const saved = await apiRequest<ContactMethod[]>(path);
+      const saved = await api<ContactMethod[]>(path);
 
       for (const method of saved) {
         const removed =
@@ -725,7 +660,7 @@ export default function ProfilePage() {
           !draftContacts.some(({ kind }) => kind === method.kind);
 
         if (removed) {
-          await apiRequest(`${path}${method.id}/`, { method: "DELETE" });
+          await api(`${path}${method.id}/`, { method: "DELETE" });
         }
       }
 
@@ -734,16 +669,16 @@ export default function ProfilePage() {
         const body = JSON.stringify({ kind, value: value.trim(), is_preferred });
 
         if (!current) {
-          await apiRequest(path, { method: "POST", body });
+          await api(path, { method: "POST", body });
         } else if (
           current.value !== value.trim() ||
           current.is_preferred !== is_preferred
         ) {
-          await apiRequest(`${path}${current.id}/`, { method: "PATCH", body });
+          await api(`${path}${current.id}/`, { method: "PATCH", body });
         }
       }
 
-      setContacts(await apiRequest<ContactMethod[]>(path));
+      setContacts(await api<ContactMethod[]>(path));
       setActiveModal(null);
     } catch (error) {
       setSaveError(
@@ -752,7 +687,7 @@ export default function ProfilePage() {
           : "Could not save contact details.",
       );
       // Some of the changes may have been saved, so show what is there now.
-      await apiRequest<ContactMethod[]>(path).then(setContacts, () => undefined);
+      await api<ContactMethod[]>(path).then(setContacts, () => undefined);
     } finally {
       setSaving(false);
     }
@@ -788,7 +723,7 @@ export default function ProfilePage() {
         </div>
 
         {loading && (
-          <div className="rounded-xl border border-gray-200 bg-white p-8 text-center text-gray-500">
+          <div role="status" className="rounded-xl border border-gray-200 bg-white p-8 text-center text-gray-600">
             Loading your profile...
           </div>
         )}
@@ -798,26 +733,26 @@ export default function ProfilePage() {
             role="alert"
             className="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
           >
-            {pageError}
+            <p>{signedOut ? "Sign in to see your profile." : pageError}</p>
 
-            <Link href="/login?next=%2Fprofile" className="ml-2 font-bold underline">
-              Login
-            </Link>
+            {signedOut ? (
+              <Link href="/login?next=%2Fprofile" className="mt-2 inline-block font-semibold underline">
+                Sign in
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setLoading(!profile);
+                  setPageError("");
+                  setRetry((value) => value + 1);
+                }}
+                className="mt-2 font-semibold underline"
+              >
+                Try again
+              </button>
+            )}
           </div>
-        )}
-
-        {!loading && !profile && (
-          <button
-            type="button"
-            onClick={() => {
-              setLoading(true);
-              setPageError("");
-              setRetry((value) => value + 1);
-            }}
-            className="rounded-md bg-[#CC0033] px-5 py-2 text-white"
-          >
-            Try Again
-          </button>
         )}
 
         {profile && (
@@ -836,15 +771,15 @@ export default function ProfilePage() {
             {/* Main Profile */}
             <section className="mb-6 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
-                  <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#FCE7EC] text-xl font-bold text-[#CC0033]">
+                <div className="flex min-w-0 items-center gap-4">
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[#FCE7EC] text-xl font-bold text-[#CC0033]">
                     {profile.avatar_url ? (
                       <Image src={profile.avatar_url} alt="Profile picture" width={64} height={64}
                         className="size-16 rounded-full object-cover" unoptimized />
                     ) : initials}
                   </div>
 
-                  <div>
+                  <div className="min-w-0 break-words">
                     <h2 className="text-lg font-bold">{name}</h2>
 
                     <p className="mt-1 text-sm text-gray-500">
@@ -859,11 +794,11 @@ export default function ProfilePage() {
                   </div>
                 </div>
 
-                <EditButton onClick={openProfileEditor} />
+                <EditButton label="Edit name, major, year and bio" onClick={openProfileEditor} />
               </div>
 
               {profile.bio && (
-                <p className="mt-5 text-sm text-gray-600">{profile.bio}</p>
+                <p className="mt-5 whitespace-pre-wrap break-words text-sm text-gray-600">{profile.bio}</p>
               )}
             </section>
 
@@ -923,7 +858,7 @@ export default function ProfilePage() {
               </div>
 
               <div className="mt-6 flex justify-end">
-                <EditButton onClick={openMatchingEditor} />
+                <EditButton label="Edit matching context" onClick={openMatchingEditor} />
               </div>
             </section>
 
@@ -1005,7 +940,7 @@ export default function ProfilePage() {
               </div>
 
               <div className="mt-6 flex justify-end">
-                {!contactsFailed && <EditButton onClick={openContactEditor} />}
+                {!contactsFailed && <EditButton label="Edit contact details" onClick={openContactEditor} />}
               </div>
             </section>
 
@@ -1014,7 +949,7 @@ export default function ProfilePage() {
           </>
         )}
 
-        <footer className="mt-10 border-t border-gray-200 pt-5 text-center text-xs text-gray-400">
+        <footer className="mt-10 border-t border-gray-200 pt-5 text-center text-xs text-gray-600">
           KnightConnect · Connecting Rutgers Students
         </footer>
       </div>
@@ -1369,7 +1304,7 @@ export default function ProfilePage() {
             </p>
 
             <p className="mt-1 text-xs text-gray-600">
-              Sharing contact details are only revealed after a connection is
+              Your contact details are only shared after a connection request is
               accepted.
             </p>
           </div>

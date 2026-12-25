@@ -4,18 +4,12 @@ import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { studentName, type StudentSummary } from "@/lib/students";
+import { loadSuggestions, type Suggestions } from "@/lib/suggestions";
 import type { OwnPost } from "../posts-api";
 import { InviteDialog } from "./invite-dialog";
 import type { ManagedPost, PostRequest } from "./manage-data";
 import { StudentHeading } from "./student-heading";
 import { Fit } from "./waiting-request";
-
-type Suggestion = {
-  match_id: string;
-  explanations: { label: string }[];
-  candidate: StudentSummary;
-};
-type Suggestions = { results: Suggestion[]; sparse: boolean };
 
 function recordProfileView(matchId: string) {
   // Best effort: a failure here must never get in the way of opening the profile.
@@ -23,18 +17,6 @@ function recordProfileView(matchId: string) {
     method: "POST",
     body: JSON.stringify({ event_type: "recommendation_viewed", match_result: matchId }),
   }).catch(() => undefined);
-}
-
-// Each load is recorded as recommendations shown, so returning from a profile reuses a recent one.
-const REUSE_MS = 5 * 60 * 1000;
-const recent = new Map<string, { suggestions: Suggestions; loadedAt: number }>();
-
-async function loadSuggestions(postId: string, reuse: boolean, signal: AbortSignal) {
-  const saved = recent.get(postId);
-  if (reuse && saved && Date.now() - saved.loadedAt < REUSE_MS) return saved.suggestions;
-  const suggestions = await api<Suggestions>(`opportunities/${postId}/matches/`, { signal });
-  recent.set(postId, { suggestions, loadedAt: Date.now() });
-  return suggestions;
 }
 
 function SparseNote({ post, empty, someoneAsked }: { post: OwnPost; empty: boolean; someoneAsked: boolean }) {

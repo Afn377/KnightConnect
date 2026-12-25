@@ -3,6 +3,7 @@
 import { Check, CircleCheck, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { forgetSuggestions } from "@/lib/suggestions";
 import { postsApi, PostsApiError, type CatalogEntry, type EventEntry, type OwnPost } from "../posts-api";
 
 const steps = ["Choose a hackathon", "Project Interests", "Teammates Needed", "Availability"];
@@ -267,6 +268,7 @@ export function PostForm({ post, events, tracks, roles, skills }: {
       setSaved(result);
       if (saved && publish) await postsApi<OwnPost>(`opportunities/${saved.id}/publish/`, { method: "POST" });
       setSavedAnswers(answers);
+      forgetSuggestions();
       if (publish) {
         setPublished(true);
         confirmation.current?.showModal();
@@ -382,7 +384,7 @@ export function PostForm({ post, events, tracks, roles, skills }: {
                 <Field label="Short description (optional)">
                   <textarea {...control("description")} className={field} rows={3} maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)} />
                 </Field>
-                <CatalogPicker label="Interested tracks / Sponsor tracks" control={control("interests")} options={tracks} selected={selectedTracks} onChange={setTracks} />
+                <CatalogPicker label="Interested tracks / Sponsor tracks (optional)" control={control("interests")} options={tracks} selected={selectedTracks} onChange={setTracks} />
                 <Field label="Project ideas (optional)">
                   <textarea {...control("project_ideas")} className={field} rows={5} maxLength={2000} value={ideas} onChange={(e) => setIdeas(e.target.value)} />
                 </Field>
@@ -398,7 +400,7 @@ export function PostForm({ post, events, tracks, roles, skills }: {
                 <CatalogPicker label="Required skills (optional)" control={control("required_skills", `${formId}-required_skills-hint`)}
                   hint="Students missing any of these won’t be suggested to you. If a skill is only nice to have, add it as preferred."
                   options={skills.filter(({ slug }) => !preferredSkills.includes(slug))} selected={requiredSkills} onChange={setRequiredSkills} />
-                <CatalogPicker label="Preferred skills" control={control("skills")}
+                <CatalogPicker label="Preferred skills (optional)" control={control("skills")}
                   options={skills.filter(({ slug }) => !requiredSkills.includes(slug))} selected={preferredSkills} onChange={setPreferredSkills} />
               </>
             )}

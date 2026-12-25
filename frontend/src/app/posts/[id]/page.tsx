@@ -41,11 +41,11 @@ function missingFromDraft(post: OwnPost, now: number) {
 }
 
 function statusNote(post: OwnPost, now: number) {
-  if (canReopen(post, now)) return "You withdrew this post, so it’s hidden from Browse. You can still answer waiting requests, or reopen it, until the deadline.";
+  if (canReopen(post, now)) return "You withdrew this post, so other students can’t find it. You can still answer waiting requests, or reopen it, until the deadline.";
   if (post.close_reason === "filled") return "Your team is complete, so recruiting is closed.";
   if (post.close_reason === "moderation") return "This post was removed by a moderator.";
   if (post.status === "closed") return "You withdrew this post, and its deadline has now passed.";
-  if (postStatus(post, now) === "Expired") return "The recruiting deadline has passed, so this post is hidden from Browse.";
+  if (postStatus(post, now) === "Expired") return "The recruiting deadline has passed, so other students can’t find this post.";
   return "";
 }
 
@@ -70,7 +70,7 @@ function Team({ post, team }: { post: OwnPost; team: TeamMember[] }) {
   );
 }
 
-function ManagePost({ id }: { id: string }) {
+function ManagePost({ id, onAnswered }: { id: string; onAnswered: () => void }) {
   const [revision, setRevision] = useState(0);
   const [data, setData] = useState<ManagedPost>();
   const [failure, setFailure] = useState<ApiError>();
@@ -147,6 +147,7 @@ function ManagePost({ id }: { id: string }) {
 
   async function answer(request: PostRequest, choice: "accept" | "decline") {
     if (!await act(request.id, `requests/${request.id}/${choice}/`, "requests")) return;
+    onAnswered();
     const name = studentName(request.sender);
     const lastSpot = data?.post.spots_remaining === 1;
     setData((current) => current && { ...current, incoming: without(current.incoming, request.id) });
@@ -180,8 +181,10 @@ function ManagePost({ id }: { id: string }) {
   if (deleted) {
     return (
       <div className="rounded-lg border border-gray-200 bg-white p-5 text-sm">
-        <h1 ref={focusHeading} tabIndex={-1} className="text-lg font-bold focus:outline-none">Post deleted</h1>
-        <p className="mt-1">People you already connected with, and their contact details, are still in <Link href="/requests" className="text-(--color-scarlet) underline">Requests</Link>.</p>
+        <h1 ref={focusHeading} tabIndex={-1} className="text-lg font-bold focus:outline-none">{data?.post.status === "draft" ? "Draft deleted" : "Post deleted"}</h1>
+        {data?.post.status !== "draft" && (
+          <p className="mt-1">People you already connected with, and their contact details, are still in <Link href="/requests" className="text-(--color-scarlet) underline">Requests</Link>.</p>
+        )}
         <Link href="/posts" className="mt-3 inline-block text-(--color-scarlet) underline">Back to your posts</Link>
       </div>
     );
@@ -238,7 +241,7 @@ function ManagePost({ id }: { id: string }) {
             <>
               <Link href={`/posts/new?draft=${post.id}`} className={missing.length ? primary : secondary}>Resume draft</Link>
               {!missing.length && (
-                <button type="button" className={primary} disabled={!!busy} onClick={() => void changePost("publish", "Your post is live. Students can find it in Browse.")}>
+                <button type="button" className={primary} disabled={!!busy} onClick={() => void changePost("publish", "Your post is live. Students can now find it and ask to join.")}>
                   {busy === "publish" ? "Publishing…" : "Publish"}
                 </button>
               )}
@@ -314,7 +317,7 @@ function ManagePost({ id }: { id: string }) {
         <ConfirmDialog title={`Withdraw “${title}”?`} label="Withdraw post" busyLabel="Withdrawing…" busy={busy === "close"} error={confirmError}
           onClose={() => setConfirming(undefined)}
           onConfirm={() => void changePost("close", "Post withdrawn. You can reopen it until the deadline.")}>
-          <p>It disappears from Browse and no one new can ask to join. You can still answer waiting requests, or reopen the post, until the deadline.</p>
+          <p>Other students can no longer find it, and no one new can ask to join. You can still answer waiting requests, or reopen the post, until the deadline.</p>
         </ConfirmDialog>
       )}
       {confirming === "delete" && (
@@ -334,24 +337,25 @@ function ManagePost({ id }: { id: string }) {
   );
 }
 
-function ManagePostRoute() {
+function ManagePostRoute({ onAnswered }: { onAnswered: () => void }) {
   const { id } = useParams<{ id: string }>();
   const { bfcacheId } = useRouter();
-  return <ManagePost key={`${bfcacheId}:${id}`} id={id} />;
+  return <ManagePost key={`${bfcacheId}:${id}`} id={id} onAnswered={onAnswered} />;
 }
 
 export default function ManagePostPage() {
+  const [answered, setAnswered] = useState(0);
   return (
     <main className="min-h-screen border-t-4 border-(--color-scarlet) bg-[#FAFAFA] text-gray-900">
       <Suspense fallback={<div aria-hidden="true" className="h-[89px] border-b border-gray-200" />}>
-        <Navbar />
+        <Navbar refreshKey={answered} />
       </Suspense>
       <div className="mx-auto max-w-6xl px-5 py-8 sm:px-8">
         <Link href="/posts" className="mb-5 inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-(--color-scarlet)">
           <ArrowLeft size={16} aria-hidden="true" /> Back to posts
         </Link>
         <Suspense fallback={<p role="status" className="text-sm text-gray-600">Loading your post…</p>}>
-          <ManagePostRoute />
+          <ManagePostRoute onAnswered={() => setAnswered((count) => count + 1)} />
         </Suspense>
       </div>
     </main>

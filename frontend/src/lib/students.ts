@@ -15,6 +15,6 @@ export function studentName({ display_name }: { display_name: string }) {
 }
 
 /** "Computer Science · Junior", or whichever of the two the student filled in. */
-export function studentDetails({ major, year }: { major: string; year: string }) {
-  return [major, YEARS[year]].filter(Boolean).join(" · ");
+export function studentDetails({ major, year }: { major?: string | null; year?: string | null }) {
+  return [major, year && YEARS[year]].filter(Boolean).join(" · ");
 }

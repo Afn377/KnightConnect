@@ -1,6 +1,7 @@
 import { UserRound } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { studentDetails, studentName } from "@/lib/students";
 
 export type Poster = {
   id?: string;
@@ -10,8 +11,10 @@ export type Poster = {
   avatar_url?: string | null;
 };
 
-export function OpportunityPoster({ owner }: { owner: Poster }) {
-  const name = owner.display_name || "Rutgers Student";
+/** Pass `postId` on the post's own page, so the student's profile links back to it. */
+export function OpportunityPoster({ owner, postId }: { owner: Poster; postId?: string }) {
+  const name = studentName(owner);
+  const details = studentDetails(owner);
   return (
     <div className="flex items-center gap-2 text-xs">
       {owner.avatar_url ? (
@@ -25,14 +28,10 @@ export function OpportunityPoster({ owner }: { owner: Poster }) {
       <div className="min-w-0">
         <p className="break-words font-semibold">
           {owner.id ? (
-            <Link href={`/students/${owner.id}`} className="underline-offset-2 hover:text-(--color-scarlet) hover:underline">{name}</Link>
+            <Link href={`/students/${owner.id}${postId ? `?post=${postId}` : ""}`} className="underline-offset-2 hover:text-(--color-scarlet) hover:underline">{name}</Link>
           ) : name}
         </p>
-        {(owner.major || owner.year) && (
-          <p className="mt-0.5 text-gray-600">
-            {[owner.major, owner.year && owner.year[0].toUpperCase() + owner.year.slice(1)].filter(Boolean).join(" · ")}
-          </p>
-        )}
+        {details && <p className="mt-0.5 break-words text-gray-600">{details}</p>}
       </div>
     </div>
   );

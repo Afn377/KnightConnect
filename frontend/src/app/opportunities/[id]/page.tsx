@@ -4,6 +4,7 @@ import { ArrowLeft, Puzzle } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { deadlineText } from "@/app/posts/post-status";
 import { Navbar } from "@/components/navbar";
 import { SafetyMenu } from "@/components/safety-menu";
 import { TeamMembers } from "@/components/team-members";
@@ -30,6 +31,7 @@ type Details = Opportunity & {
   confirmed: number;
   team_capacity: number;
   created_at: string;
+  published_at: string | null;
 };
 
 const locations: Record<string, string> = { in_person: "In person", virtual: "Virtual", hybrid: "Hybrid" };
@@ -100,6 +102,7 @@ function OpportunityDetails() {
   }, [id, key]);
 
   const post = current?.post;
+  const posted = post?.published_at ?? post?.created_at;
   const required = post?.skills.filter(({ requirement_type }) => requirement_type === "required").map(({ skill }) => skill.name);
   const preferred = post?.skills.filter(({ requirement_type }) => requirement_type === "preferred").map(({ skill }) => skill.name);
   const windows = [...(post?.event_availability ?? [])].sort((first, second) =>
@@ -131,8 +134,8 @@ function OpportunityDetails() {
               {[post.event?.name, locations[post.location_type]].filter(Boolean).join(" · ")}
             </p>
             <p className="mt-1.5 text-sm text-gray-600">
-              Posted <time dateTime={post.created_at}>{easternDate.format(new Date(post.created_at))}</time>
-              {post.expires_at && <> · Expires <time dateTime={post.expires_at}>{easternDate.format(new Date(post.expires_at))}</time></>}
+              {posted && <>Posted <time dateTime={posted}>{easternDate.format(new Date(posted))}</time></>}
+              {post.expires_at && <> · Expires <time dateTime={post.expires_at}>{deadlineText(post.expires_at)}</time></>}
             </p>
           </header>
           <div className="grid items-start gap-x-8 gap-y-5 md:grid-cols-[minmax(0,1fr)_16rem]">
@@ -145,7 +148,9 @@ function OpportunityDetails() {
                     ))}
                   </ul>
                 )}
-                <p className="whitespace-pre-wrap break-words">{post.description || "No description provided."}</p>
+                {(post.description || !post.project_ideas) && (
+                  <p className="whitespace-pre-wrap break-words">{post.description || "No description provided."}</p>
+                )}
                 {post.project_ideas && <p className="mt-2 whitespace-pre-wrap break-words">{post.project_ideas}</p>}
               </Section>
               <Section title="What we’re looking for">
@@ -189,7 +194,7 @@ function OpportunityDetails() {
               )}
               <Section title="Posted by">
                 <div className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white p-3">
-                  <OpportunityPoster owner={post.owner} />
+                  <OpportunityPoster owner={post.owner} postId={post.id} />
                   {!post.is_owner && (
                     <SafetyMenu studentId={post.owner.id} name={post.owner.display_name || "Rutgers Student"}
                       opportunityId={post.id} onBlocked={() => setRetry((value) => value + 1)} />
@@ -207,7 +212,7 @@ function OpportunityDetails() {
                     <ul className="list-disc space-y-1 pl-4 text-gray-700">
                       {post.match.explanations.map(({ label }, index) => <li key={index}>{label}</li>)}
                     </ul>
-                  ) : <p className="text-gray-700">No match explanations for this post.</p>}
+                  ) : <p className="text-gray-700">Nothing on your profile lines up with this post yet.</p>}
                 </section>
               )}
               {post.match?.meets_requirements === false && !!required?.length && !post.my_request && (
