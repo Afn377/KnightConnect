@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "KnightConnect",
+  title: { default: "KnightConnect", template: "%s · KnightConnect" },
   description: "Find teammates for Rutgers hackathons.",
 };
 
