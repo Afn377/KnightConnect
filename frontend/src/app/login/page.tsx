@@ -27,7 +27,6 @@ function authError(error: unknown) {
 }
 
 function LoginForm() {
-  const router = useRouter();
   const next = safeNextPath(useSearchParams().get("next"));
   const codeInput = useRef<HTMLInputElement>(null);
 
@@ -127,8 +126,9 @@ function LoginForm() {
         method: "POST",
         body: JSON.stringify({ email, code }),
       });
-      // Stay busy until the next page replaces this one.
-      router.replace(destination(user, next));
+      // A full page load, so nothing of the account used before in this tab stays in memory.
+      // Stay busy until it replaces this page.
+      window.location.replace(destination(user, next));
     } catch (err) {
       setError(authError(err));
       setLoading(false);
