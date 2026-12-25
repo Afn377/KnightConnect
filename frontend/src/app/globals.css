@@ -25,11 +25,11 @@
   }
 
   .tag--positive {
-    @apply bg-[#E3F5E8] text-[#29CA56];
+    @apply bg-[#E3F5E8] text-[#187A34];
   }
 
   .tag--negative {
-    @apply bg-[#FDEFEE] text-[#F6685E];
+    @apply bg-[#FDEFEE] text-[#C2352B];
   }
 
   .tag--pending {
