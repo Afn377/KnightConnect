@@ -10,7 +10,9 @@ export type OwnPost = {
   id: string;
   title: string;
   description: string;
+  opportunity_type: string;
   event: CatalogEntry | null;
+  event_availability: unknown[];
   status: string;
   close_reason: string;
   is_owner: boolean;
