@@ -84,6 +84,10 @@ Use the pooled `DATABASE_URL` for Django runtime traffic and the direct
 `DATABASE_URL_UNPOOLED` as `DATABASE_URL` when running migrations. From the repo
 root, `npm run build` builds the Next.js frontend.
 
+Rate limits are counted in a database table on PostgreSQL and in memory on
+SQLite (`CACHE_BACKEND` overrides this). `migrate` creates the table, so run it
+before deploying.
+
 Set `FRONTEND_URL` to the deployed frontend's address so links in emails open
 the right site.
 

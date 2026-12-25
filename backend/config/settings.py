@@ -119,6 +119,28 @@ if DATABASES["default"]["ENGINE"] == "django.db.backends.postgresql":
     )
 
 
+# Cache
+# Holds the rate-limit counters. Deployed workers don't share memory, so with
+# PostgreSQL the counters live in a table (created by core's first migration).
+# Entries are only dropped early past MAX_ENTRIES, whose default of 300 would let
+# someone reset their own limits by making up other callers.
+
+CACHE_TABLE = "knightconnect_cache"
+CACHE_BACKEND = os.environ.get("CACHE_BACKEND") or (
+    "database" if DATABASES["default"]["ENGINE"] == "django.db.backends.postgresql" else "memory"
+)
+CACHES = {
+    "default": {
+        "BACKEND": {
+            "database": "django.core.cache.backends.db.DatabaseCache",
+            "memory": "django.core.cache.backends.locmem.LocMemCache",
+        }[CACHE_BACKEND],
+        "LOCATION": CACHE_TABLE,
+        "OPTIONS": {"MAX_ENTRIES": 100_000},
+    }
+}
+
+
 AUTH_USER_MODEL = "accounts.User"
 
 
