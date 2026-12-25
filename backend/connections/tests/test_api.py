@@ -481,6 +481,24 @@ class AcceptRequestTests(RequestFixtures, APITestCase):
         self.request_.refresh_from_db()
         self.assertEqual(self.request_.status, "pending")
 
+    def test_cannot_accept_someone_who_is_no_longer_available(self):
+        """Accepting would email contact details to an account its owner or a moderator shut off."""
+        changes = {"disabled": {"is_active": False}, "leaving": {"deletion_scheduled_for": timezone.now() + timedelta(days=1)}}
+        for name, fields in changes.items():
+            with self.subTest(name):
+                student = make_user(**fields)
+                request = self.make_request(sender=student)
+                self.login(self.owner)
+
+                self.assertEqual(self.accept(request).status_code, 409)
+                self.assertEqual(mail.outbox, [])
+
+    def test_cannot_accept_a_blocked_student(self):
+        Block.objects.create(blocker=self.student, blocked=self.owner)
+        self.login(self.owner)
+
+        self.assertEqual(self.accept().status_code, 409)
+
     def test_cannot_accept_into_a_full_team(self):
         self.opportunity.team_capacity = 2
         self.opportunity.save()

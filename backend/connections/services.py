@@ -2,8 +2,10 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from accounts.models import User
 from analytics.models import FunnelEvent
 from core.exceptions import Conflict
+from core.locks import lock_pair
 from opportunities.models import Opportunity
 from opportunities.services import close_opportunity, lock_opportunity
 
@@ -26,6 +28,16 @@ def _check_request_conflicts(*, opportunity, sender, recipient, kind):
         raise Conflict("This student is already on the team.")
 
 
+def _check_available(viewer, other):
+    """Refuse when either student blocked the other, or the other's account is disabled or being deleted.
+
+    Holds the pair's lock so that a block can't slip in before the request is saved.
+    """
+    lock_pair(viewer, other)
+    if not User.objects.visible_to(viewer).filter(pk=other.pk).exists():
+        raise Conflict("This student is no longer available.")
+
+
 def send_request(*, opportunity, sender, recipient, kind, opportunity_role=None, message=""):
     """Create a pending request after rechecking the opportunity under its row lock."""
     try:
@@ -35,6 +47,7 @@ def send_request(*, opportunity, sender, recipient, kind, opportunity_role=None,
                 raise Conflict("This opportunity is no longer accepting requests.")
             if opportunity.is_full:
                 raise Conflict("This team is already full.")
+            _check_available(sender, recipient)
             _check_request_conflicts(opportunity=opportunity, sender=sender, recipient=recipient, kind=kind)
             request = ConnectionRequest.objects.create(
                 opportunity=opportunity,
@@ -72,6 +85,7 @@ def accept_request(connection_request, *, actor):
     """
     with transaction.atomic():
         opportunity = lock_opportunity(connection_request.opportunity_id)
+        _check_available(connection_request.recipient, connection_request.sender)
         connection_request = _lock_request(connection_request)
 
         if connection_request.status != ConnectionRequest.Status.PENDING:
