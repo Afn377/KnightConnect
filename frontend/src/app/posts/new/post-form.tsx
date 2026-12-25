@@ -2,7 +2,7 @@
 
 import { Check, CircleCheck, X } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { postsApi, type CatalogEntry, type EventEntry, type OwnPost } from "../posts-api";
 
 const steps = ["Choose a hackathon", "Project Interests", "Teammates Needed", "Availability"];
@@ -15,6 +15,9 @@ const descriptions = [
 const field = "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-normal focus-visible:outline-2 focus-visible:outline-(--color-scarlet)";
 const primary = "rounded-md bg-(--color-scarlet) px-4 py-2 text-sm font-semibold text-white hover:bg-(--color-scarlet-dark) disabled:opacity-60";
 const secondary = "rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-gray-50 disabled:opacity-60";
+
+const maxOpenTime = 30 * 24 * 60 * 60 * 1000;
+const deadlineFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
 
 function localDateTime(date: Date) {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
@@ -90,7 +93,9 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
   const confirmation = useRef<HTMLDialogElement>(null);
 
   const event = events.find(({ slug }) => slug === eventSlug);
-  const maxDeadline = event ? localDateTime(new Date(event.recruiting_ends_at)) : undefined;
+  const [openedAt] = useState(() => Date.now());
+  const latestDeadline = event ? new Date(Math.min(Date.parse(event.recruiting_ends_at), openedAt + maxOpenTime)) : undefined;
+  const deadlineHintId = useId();
 
   function move(next: number) {
     setError("");
@@ -105,7 +110,7 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
     const now = Date.now();
     if (!Number.isFinite(time) || time <= now) return "Choose a deadline in the future.";
     if (time > Date.parse(event.recruiting_ends_at)) return "Choose a deadline by the hackathon’s recruiting cutoff.";
-    if (time > now + 30 * 24 * 60 * 60 * 1000) return "Recruiting can stay open for up to 30 days.";
+    if (time > now + maxOpenTime) return "Recruiting can stay open for up to 30 days.";
     return "";
   }
 
@@ -253,9 +258,16 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
                 </Field>
                 {events.every((item) => !item.is_recruiting) && <p className="text-sm text-gray-600">There are no hackathons recruiting right now.</p>}
                 <Field label="Recruiting deadline (your local time)">
-                  <input type="datetime-local" className={field} value={deadline} max={maxDeadline} required
+                  <input type="datetime-local" className={field} value={deadline} required
+                    min={localDateTime(new Date(openedAt))} max={latestDeadline && localDateTime(latestDeadline)}
+                    aria-describedby={latestDeadline && deadlineHintId}
                     onChange={(e) => setDeadline(e.target.value)} />
                 </Field>
+                {latestDeadline && (
+                  <p id={deadlineHintId} className="text-xs text-gray-600">
+                    {deadlineFormat.format(latestDeadline)} at the latest: posts stay open for up to 30 days and close by the hackathon’s recruiting cutoff.
+                  </p>
+                )}
               </>
             )}
             {step === 2 && (
