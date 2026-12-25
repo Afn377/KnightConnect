@@ -24,6 +24,15 @@ const YEAR_OPTIONS = [
   { value: "grad", label: "Graduate Student" },
 ];
 
+const LEVEL_OPTIONS = [
+  { value: "beginner", label: "Beginner" },
+  { value: "intermediate", label: "Intermediate" },
+  { value: "advanced", label: "Advanced" },
+];
+
+// The level the API gives a skill when none is chosen.
+const DEFAULT_LEVEL = "intermediate";
+
 const CONTACT_OPTIONS = [
   { value: "discord", label: "Discord" },
   { value: "github", label: "GitHub" },
@@ -182,6 +191,10 @@ function displayYear(value: string | null): string {
   if (!value) return "Year not added";
 
   return YEAR_OPTIONS.find((option) => option.value === value)?.label || value;
+}
+
+function displayLevel(value: string): string {
+  return LEVEL_OPTIONS.find((option) => option.value === value)?.label || value;
 }
 
 function displaySlug(value: CatalogValue, options: CatalogItem[]): string {
@@ -406,6 +419,7 @@ export default function ProfilePage() {
 
   const [draftMatching, setDraftMatching] = useState({
     skills: [] as string[],
+    levels: {} as Record<string, string>,
     roles: [] as string[],
     tracks: [] as string[],
     hackathons: [] as string[],
@@ -495,6 +509,12 @@ export default function ProfilePage() {
 
     setDraftMatching({
       skills: (profile.skills || []).map((item) => getSlug(item.skill)),
+      levels: Object.fromEntries(
+        (profile.skills || []).map((item) => [
+          getSlug(item.skill),
+          item.proficiency,
+        ]),
+      ),
       roles: (profile.preferred_roles || []).map(getSlug),
       tracks: (profile.interests || []).map(getSlug),
       hackathons: (profile.interested_events || []).map(getSlug),
@@ -627,19 +647,12 @@ export default function ProfilePage() {
     setSaveError("");
 
     try {
-      const existing = new Map(
-        (profile.skills || []).map((item) => [
-          getSlug(item.skill),
-          item.proficiency,
-        ]),
-      );
-
       const updated = await apiRequest<Profile>("/api/me/", {
         method: "PATCH",
         body: JSON.stringify({
           skills: draftMatching.skills.map((skill) => ({
             skill,
-            proficiency: existing.get(skill) || "beginner",
+            proficiency: draftMatching.levels[skill] || DEFAULT_LEVEL,
           })),
           preferred_roles: draftMatching.roles,
           interests: draftMatching.tracks,
@@ -829,8 +842,9 @@ export default function ProfilePage() {
               <div className="grid gap-4 md:grid-cols-2">
                 <InfoBox
                   title="Skills"
-                  items={(profile.skills || []).map((item) =>
-                    displaySlug(item.skill, catalog.skills),
+                  items={(profile.skills || []).map(
+                    (item) =>
+                      `${displaySlug(item.skill, catalog.skills)} · ${displayLevel(item.proficiency)}`,
                   )}
                 />
 
@@ -1076,6 +1090,52 @@ export default function ProfilePage() {
               }))
             }
           />
+
+          {draftMatching.skills.length > 0 && (
+            <div>
+              <h3 className="text-sm font-semibold">Skill Levels</h3>
+              <p className="mb-3 mt-1 text-xs text-gray-600">
+                Matching counts stronger skills for more, and other students
+                see these levels.
+              </p>
+              <ul className="space-y-2 rounded-lg border border-gray-200 p-3">
+                {draftMatching.skills.map((slug) => {
+                  const skill = displaySlug(
+                    profile?.skills.find((item) => getSlug(item.skill) === slug)
+                      ?.skill ?? slug,
+                    catalog.skills,
+                  );
+
+                  return (
+                    <li
+                      key={slug}
+                      className="flex items-center justify-between gap-3 text-sm"
+                    >
+                      <span className="min-w-0 break-words">{skill}</span>
+                      <select
+                        aria-label={`${skill} level`}
+                        value={draftMatching.levels[slug] || DEFAULT_LEVEL}
+                        disabled={saving}
+                        onChange={(event) =>
+                          setDraftMatching((prev) => ({
+                            ...prev,
+                            levels: { ...prev.levels, [slug]: event.target.value },
+                          }))
+                        }
+                        className="shrink-0 rounded-md border border-gray-300 bg-white px-2 py-1.5"
+                      >
+                        {LEVEL_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
 
           <ChoiceGroup
             title="Preferred Roles"
