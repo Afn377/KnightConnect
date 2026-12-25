@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { UserRound } from "lucide-react";
 import { Dialog } from "@/components/dialog";
+import { InviteSwitch } from "@/components/invite-switch";
 import { Navbar } from "@/components/navbar";
 import {
   EventAvailabilityEditor,
@@ -62,6 +63,7 @@ type Profile = {
   major: string | null;
   year: string | null;
   bio: string;
+  open_to_requests: boolean;
   event_availability: SavedAvailability[];
   preferred_roles: CatalogValue[];
   interests: CatalogValue[];
@@ -850,6 +852,13 @@ export default function ProfilePage() {
                 <p className="mt-5 text-sm text-gray-600">{profile.bio}</p>
               )}
             </section>
+
+            <InviteSwitch
+              open={profile.open_to_requests}
+              onSaved={(open_to_requests) =>
+                setProfile((current) => current && { ...current, open_to_requests })
+              }
+            />
 
             {/* Matching Context */}
             <section className="mb-6 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
