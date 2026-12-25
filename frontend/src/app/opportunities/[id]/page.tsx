@@ -16,6 +16,7 @@ const windowTime = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "
 
 type Details = Opportunity & {
   opportunity_type: string;
+  location_type: string;
   description: string;
   project_ideas: string;
   required_availability: string;
@@ -24,6 +25,8 @@ type Details = Opportunity & {
   team_capacity: number;
   created_at: string;
 };
+
+const locations: Record<string, string> = { in_person: "In person", virtual: "Virtual", hybrid: "Hybrid" };
 
 function formatTime(time: string) {
   return windowTime.format(new Date(`2000-01-01T${time}:00Z`));
@@ -112,6 +115,9 @@ function OpportunityDetails() {
         <>
           <header className="mb-6">
             <h1 className="break-words text-3xl font-bold tracking-tight">{post.title}</h1>
+            <p className="mt-1.5 break-words text-sm font-medium text-gray-700">
+              {[post.event?.name, locations[post.location_type]].filter(Boolean).join(" · ")}
+            </p>
             <p className="mt-1.5 text-sm text-gray-600">
               Posted <time dateTime={post.created_at}>{easternDate.format(new Date(post.created_at))}</time>
               {post.expires_at && <> · Expires <time dateTime={post.expires_at}>{easternDate.format(new Date(post.expires_at))}</time></>}
