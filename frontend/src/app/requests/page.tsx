@@ -3,6 +3,7 @@
 
 import { Navbar } from "@/components/navbar";
 import { getInitials, RequestCard } from "@/components/request-card";
+import { api } from "@/lib/api";
 import { useEffect, useState } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -64,28 +65,6 @@ type RequestsResponse = {
   previous: string | null;
   next: string | null;
 };
-
-function getCookie(name: string): string {
-  if (typeof document === "undefined") return "";
-
-  const cookie = document.cookie
-    .split("; ")
-    .find((item) => item.startsWith(`${name}=`));
-
-  return cookie
-    ? decodeURIComponent(cookie.split("=").slice(1).join("="))
-    : "";
-}
-
-async function getCsrfToken() {
-  const response = await fetch(`${API_URL}/api/auth/csrf/`, {
-    credentials: "include",
-  });
-
-  if (!response.ok) {
-    throw new Error("Could not initialize authentication.");
-  }
-}
 
 async function getErrorMessage(response: Response): Promise<string> {
   try {
@@ -266,23 +245,7 @@ export default function RequestsPage() {
     setActionError("");
 
     try {
-      await getCsrfToken();
-
-      const response = await fetch(
-        `${API_URL}/api/requests/${id}/${action}/`,
-        {
-          method: "POST",
-          credentials: "include",
-          headers: {
-            "X-CSRFToken": getCookie("csrftoken"),
-          },
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error(await getErrorMessage(response));
-      }
-
+      await api(`requests/${id}/${action}/`, { method: "POST" });
       refreshRequests();
     } catch (caught) {
       setActionError(
