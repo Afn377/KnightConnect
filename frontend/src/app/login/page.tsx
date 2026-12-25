@@ -197,7 +197,7 @@ function LoginForm() {
       )}
 
       {step === "email" ? (
-        <form onSubmit={handleRequestCode} className="mt-7 space-y-5">
+        <form key="email" onSubmit={handleRequestCode} className="mt-7 space-y-5">
           <div>
             <label
               htmlFor="email"
@@ -228,7 +228,7 @@ function LoginForm() {
           </button>
         </form>
       ) : (
-        <form onSubmit={handleVerifyCode} className="mt-7 space-y-5">
+        <form key="code" onSubmit={handleVerifyCode} className="mt-7 space-y-5">
           <div>
             <label
               htmlFor="code"

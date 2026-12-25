@@ -280,14 +280,20 @@ test("accepting after the deadline says why it failed", async ({ browser }) => {
   const joiner = await student(browser, "late-joiner", { display_name: "Lat Joiner" });
   const post = await publish(owner.page, "People Track Late Post");
   await call(joiner.page, "POST", "requests/", { opportunity: post });
-  await call(owner.page, "PATCH", `opportunities/${post}/`, { expires_at: new Date(Date.now() + 2000).toISOString() });
-  await owner.page.waitForTimeout(2500);
 
   await owner.page.goto("/requests");
-  const card = owner.page.getByRole("article").filter({ hasText: "Lat Joiner" });
-  await card.getByRole("button", { name: "Accept" }).click();
-  await expect(card.getByText("This opportunity is no longer recruiting.")).toBeVisible();
+  const accept = owner.page.getByRole("article").filter({ hasText: "Lat Joiner" }).getByRole("button", { name: "Accept" });
+  await expect(accept).toBeVisible();
+  // The deadline passes while the page is open.
+  await call(owner.page, "PATCH", `opportunities/${post}/`, { expires_at: new Date(Date.now() + 1500).toISOString() });
+  await owner.page.waitForTimeout(2000);
+  await accept.click();
+  await expect(owner.page.getByRole("alert").filter({ hasText: /no longer|expired|deadline/i })).toBeVisible();
+  await expect(accept).toBeHidden();
   await screenshot(owner.page, "people-late-accept");
+
+  await owner.page.getByRole("button", { name: /^History/ }).click();
+  await expect(owner.page.getByText("Request expired")).toBeVisible();
 });
 
 test("a student deletes their account and gets it back by signing in", async ({ browser }) => {

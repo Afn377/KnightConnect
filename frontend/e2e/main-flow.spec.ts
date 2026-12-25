@@ -64,7 +64,7 @@ async function fillInProfile(page: Page, student: Student) {
     await dialog.getByRole("checkbox", { name: choice, exact: true }).check();
   }
   await save();
-  await expect(section("Matching Context").getByText(student.skill, { exact: true })).toBeVisible();
+  await expect(section("Matching Context").getByText(`${student.skill} · Intermediate`)).toBeVisible();
 
   await section("Contact Details").getByRole("button", { name: /^Edit/ }).click();
   await dialog.getByRole("button", { name: "Add Contact Method" }).click();

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 import { studentName, type StudentSummary } from "@/lib/students";
 import type { OwnPost } from "../posts-api";
@@ -25,37 +25,42 @@ function recordProfileView(matchId: string) {
   }).catch(() => undefined);
 }
 
-function SparseNote({ post, empty }: { post: OwnPost; empty: boolean }) {
+// Each load is recorded as recommendations shown, so returning from a profile reuses a recent one.
+const REUSE_MS = 5 * 60 * 1000;
+const recent = new Map<string, { suggestions: Suggestions; loadedAt: number }>();
+
+async function loadSuggestions(postId: string, reuse: boolean, signal: AbortSignal) {
+  const saved = recent.get(postId);
+  if (reuse && saved && Date.now() - saved.loadedAt < REUSE_MS) return saved.suggestions;
+  const suggestions = await api<Suggestions>(`opportunities/${postId}/matches/`, { signal });
+  recent.set(postId, { suggestions, loadedAt: Date.now() });
+  return suggestions;
+}
+
+function SparseNote({ post, empty, someoneAsked }: { post: OwnPost; empty: boolean; someoneAsked: boolean }) {
   const requiresSkills = post.skills.some(({ requirement_type }) => requirement_type === "required");
   return (
     <p className="mb-3 rounded-lg border border-dashed border-gray-300 bg-white p-4 text-sm text-gray-600">
-      {empty ? "No students fit this post right now." : "Only a few students fit this post right now."}
+      {empty ? `No ${someoneAsked ? "other " : ""}students fit this post right now.` : "Only a few students fit this post right now."}
       {requiresSkills && <> Students need every required skill to be suggested, so <Link href={`/posts/${post.id}/edit`} className="text-(--color-scarlet) underline">making some of them preferred</Link> can bring up more people.</>}
       {" "}New profiles are added all the time, so check back later.
     </p>
   );
 }
 
-/**
- * Ranked students to invite. Each load is recorded as recommendations shown, so it loads once
- * and then only when the owner asks, not when this kept-alive page is shown again.
- */
+/** Ranked students to invite. */
 export function SuggestedTeammates({ data, onInvited }: { data: ManagedPost; onInvited: (invite: PostRequest) => void }) {
   const { post, team, incoming, outgoing } = data;
   const headingId = useId();
   const [result, setResult] = useState<{ suggestions?: Suggestions; error?: string }>();
   const [attempt, setAttempt] = useState(0);
   const [inviting, setInviting] = useState<StudentSummary>();
-  const loadedAttempt = useRef(-1);
 
   useEffect(() => {
-    if (loadedAttempt.current === attempt) return;
     const controller = new AbortController();
-    api<Suggestions>(`opportunities/${post.id}/matches/`, { signal: controller.signal })
+    loadSuggestions(post.id, attempt === 0, controller.signal)
       .then((suggestions) => {
-        if (controller.signal.aborted) return;
-        loadedAttempt.current = attempt;
-        setResult({ suggestions });
+        if (!controller.signal.aborted) setResult({ suggestions });
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
@@ -88,7 +93,7 @@ export function SuggestedTeammates({ data, onInvited }: { data: ManagedPost; onI
           <button type="button" className="mt-2 underline" onClick={reload}>Try again</button>
         </div>
       )}
-      {suggestions && (suggestions.sparse || !available.length) && <SparseNote post={post} empty={!available.length} />}
+      {suggestions && (suggestions.sparse || !available.length) && <SparseNote post={post} empty={!available.length} someoneAsked={members.size > 1 || invited.size > 0 || asking.size > 0} />}
       <ol className="grid gap-3 sm:grid-cols-2">
         {available.map(({ match_id: matchId, candidate, explanations }) => (
           <li key={matchId} className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">

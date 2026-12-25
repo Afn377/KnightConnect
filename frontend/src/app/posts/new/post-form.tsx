@@ -323,7 +323,7 @@ export function PostForm({ post, events, tracks, roles, skills }: {
       <div className="min-w-0" hidden={published}>
         <h2 ref={stepHeading} tabIndex={-1} className="font-bold focus:outline-none">Step {step}: {steps[step - 1]}</h2>
         <p className="mt-1 text-sm text-gray-600">{descriptions[step - 1]}</p>
-        <form onSubmit={submit} className="mt-5">
+        <form onSubmit={submit} onChange={() => setError(undefined)} className="mt-5">
           <fieldset className="space-y-4" disabled={busy}>
             {step === 1 && (
               <>
