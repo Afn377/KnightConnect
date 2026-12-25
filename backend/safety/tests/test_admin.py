@@ -42,6 +42,16 @@ class ReportModerationActionTests(TestCase):
         self.assertEqual(self.report.reviewed_by, self.moderator)
         self.assertIsNotNone(self.report.reviewed_at)
 
+    def test_actions_every_selected_report_about_the_same_opportunity(self):
+        second = Report.objects.create(
+            reporter=make_user(), reported_user=self.opportunity.owner, opportunity=self.opportunity, reason="spam"
+        )
+
+        response = self.run_action(self.report, second)
+
+        self.assertContains(response, "Closed 1 opportunity.")
+        self.assertEqual(Report.objects.filter(status="actioned").count(), 2)
+
     def test_skips_reports_without_an_open_opportunity(self):
         self.run_action(self.no_opportunity)
 
