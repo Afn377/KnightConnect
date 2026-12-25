@@ -5,7 +5,7 @@ from rest_framework import serializers
 
 from catalog.models import Event, Interest, Role, Skill
 from catalog.serializers import CatalogSlugField
-from connections.models import ConnectionRequest
+from connections.models import ConnectionRequest, has_status
 from core.serializers import ListEntrySerializer
 from core.text import single_line
 from core.windows import event_dates, normalize_windows
@@ -115,7 +115,7 @@ class MeSerializer(serializers.ModelSerializer):
 
     def get_pending_requests(self, user):
         """Join requests and invites waiting for the user's answer."""
-        return ConnectionRequest.objects.answerable().filter(recipient=user).count()
+        return ConnectionRequest.objects.filter(has_status("pending"), recipient=user).count()
 
     def validate_display_name(self, name):
         return single_line(name)

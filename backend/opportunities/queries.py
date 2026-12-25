@@ -111,7 +111,10 @@ def attach_my_requests(opportunities, viewer):
         for request in involving_viewer.filter(opportunity__in=opportunities).order_by("created_at")
     }
     for opportunity in opportunities:
-        opportunity.my_request = None if opportunity.owner_id == viewer.pk else latest.get(opportunity.pk)
+        my_request = None if opportunity.owner_id == viewer.pk else latest.get(opportunity.pk)
+        if my_request is not None:
+            my_request.opportunity = opportunity
+        opportunity.my_request = my_request
     return opportunities
 
 

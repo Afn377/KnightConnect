@@ -119,6 +119,8 @@ def _resolve_pending(connection_request, *, status, event_type, actor):
         connection_request = _lock_request(connection_request)
         if connection_request.status != ConnectionRequest.Status.PENDING:
             raise Conflict("Only pending requests can be changed.")
+        if connection_request.current_status == ConnectionRequest.Status.EXPIRED:
+            raise Conflict("This request has expired.")
         connection_request.status = status
         connection_request.responded_at = timezone.now()
         connection_request.save(update_fields=["status", "responded_at", "updated_at"])

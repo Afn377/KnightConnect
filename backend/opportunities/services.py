@@ -37,6 +37,8 @@ def close_opportunity(opportunity, reason, *, actor=None):
     opportunity = lock_opportunity(opportunity.pk)
     if opportunity.status != Opportunity.Status.OPEN and reason != Opportunity.CloseReason.FILLED:
         raise Conflict("This opportunity is already closed.")
+    if opportunity.is_past_deadline and reason == Opportunity.CloseReason.OWNER_CLOSED:
+        raise Conflict("The recruiting deadline has passed.")
     opportunity.close(reason)
     if reason != Opportunity.CloseReason.OWNER_CLOSED:
         expire_pending_requests(opportunity.connection_requests.all())

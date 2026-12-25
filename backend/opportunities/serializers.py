@@ -53,6 +53,8 @@ class OpportunitySerializer(serializers.ModelSerializer):
     interests = CatalogSlugField(many=True, queryset=Interest.objects.all(), required=False)
     roles = OpportunityRoleSerializer(many=True)
     skills = OpportunitySkillSerializer(source="opportunity_skills", many=True, required=False)
+    status = serializers.CharField(source="current_status", read_only=True)
+    close_reason = serializers.SerializerMethodField()
     is_owner = serializers.SerializerMethodField()
     pending_requests = serializers.SerializerMethodField()
     confirmed = serializers.SerializerMethodField()
@@ -99,7 +101,7 @@ class OpportunitySerializer(serializers.ModelSerializer):
             "published_at",
             "created_at",
         ]
-        read_only_fields = ["id", "owner", "status", "close_reason", "published_at", "created_at"]
+        read_only_fields = ["id", "owner", "published_at", "created_at"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -125,10 +127,17 @@ class OpportunitySerializer(serializers.ModelSerializer):
             return getattr(obj, attribute)
         return obj.connection_requests.filter(status=status).count() if obj.pk else 0
 
+    def get_close_reason(self, obj):
+        if obj.current_status == Opportunity.Status.EXPIRED:
+            return Opportunity.CloseReason.EXPIRED
+        return obj.close_reason
+
     def get_pending_requests(self, obj):
         """Pending requests on the post; only its owner sees this."""
         if not self.get_is_owner(obj):
             return None
+        if obj.is_past_deadline:
+            return 0
         return self._count(obj, "pending_count", "pending")
 
     def get_confirmed(self, obj):
@@ -147,7 +156,7 @@ class OpportunitySerializer(serializers.ModelSerializer):
         outgoing = my_request.sender_id == self.context["request"].user.id
         return {
             "id": str(my_request.id),
-            "status": my_request.status,
+            "status": my_request.current_status,
             "kind": my_request.kind,
             "direction": "outgoing" if outgoing else "incoming",
         }

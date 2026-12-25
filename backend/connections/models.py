@@ -8,10 +8,20 @@ from core.models import TimeStampedModel, UUIDModel
 from opportunities.models import Opportunity, OpportunityRole
 
 
-class ConnectionRequestQuerySet(models.QuerySet):
-    def answerable(self):
-        """Pending requests that can still be accepted: their post hasn't passed its deadline."""
-        return self.filter(status=ConnectionRequest.Status.PENDING, opportunity__expires_at__gt=timezone.now())
+def has_status(*statuses):
+    """Filter for requests in one of ``statuses``, as shown to students.
+
+    A pending request counts as expired from its post's deadline on, even
+    before the periodic job marks it, as nobody can answer it any more.
+    """
+    Status = ConnectionRequest.Status
+    now = timezone.now()
+    condition = models.Q(status__in=[status for status in statuses if status != Status.PENDING])
+    if Status.PENDING in statuses:
+        condition |= models.Q(status=Status.PENDING, opportunity__expires_at__gt=now)
+    if Status.EXPIRED in statuses:
+        condition |= models.Q(status=Status.PENDING, opportunity__expires_at__lte=now)
+    return condition
 
 
 class ConnectionRequest(UUIDModel, TimeStampedModel):
@@ -63,8 +73,6 @@ class ConnectionRequest(UUIDModel, TimeStampedModel):
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
     responded_at = models.DateTimeField(null=True, blank=True)
 
-    objects = ConnectionRequestQuerySet.as_manager()
-
     class Meta:
         ordering = ["-created_at"]
         indexes = [
@@ -92,6 +100,13 @@ class ConnectionRequest(UUIDModel, TimeStampedModel):
         if self.opportunity_id and not self.opportunity_title:
             self.opportunity_title = self.opportunity.title
         super().save(*args, **kwargs)
+
+    @property
+    def current_status(self):
+        """The status shown to students; see has_status()."""
+        if self.status == self.Status.PENDING and self.opportunity and self.opportunity.is_past_deadline:
+            return self.Status.EXPIRED
+        return self.status
 
     @property
     def candidate(self):
