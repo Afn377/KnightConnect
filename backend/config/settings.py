@@ -124,6 +124,11 @@ if DATABASES["default"]["ENGINE"] == "django.db.backends.postgresql":
         "DATABASE_POOLED", default=True
     )
 
+# By default SQLite answers "database is locked" at once, instead of waiting, when two
+# simultaneous requests have both read before writing.
+if DATABASES["default"]["ENGINE"] == "django.db.backends.sqlite3":
+    DATABASES["default"].setdefault("OPTIONS", {})["transaction_mode"] = "IMMEDIATE"
+
 
 # Cache
 # Holds the rate-limit counters. Deployed workers don't share memory, so with
