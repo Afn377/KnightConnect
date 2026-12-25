@@ -172,6 +172,10 @@ function getContacts(
     }));
 }
 
+function isWebLink(value: string): boolean {
+  return URL.canParse(value) && ["http:", "https:"].includes(new URL(value).protocol);
+}
+
 export default function RequestsPage() {
   const [activeTab, setActiveTab] = useState<Tab>("received");
   const [page, setPage] = useState(1);
@@ -459,12 +463,22 @@ export default function RequestsPage() {
                     </p>
 
                     <p className="break-all text-sm font-medium">
-                      {contact.value}
+                      {isWebLink(contact.value) ? (
+                        <a
+                          href={contact.value}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-(--color-scarlet) underline"
+                        >
+                          {contact.value}
+                        </a>
+                      ) : contact.value}
                     </p>
                   </div>
 
                   <button
                     type="button"
+                    aria-label={`Copy ${contact.label}`}
                     onClick={() =>
                       void copyText(contact.value)
                     }
