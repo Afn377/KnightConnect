@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { UserRound } from "lucide-react";
+import { BlockedStudents } from "@/components/blocked-students";
 import { Dialog } from "@/components/dialog";
 import { InviteSwitch } from "@/components/invite-switch";
 import { Navbar } from "@/components/navbar";
@@ -994,6 +995,8 @@ export default function ProfilePage() {
                 {!contactsFailed && <EditButton onClick={openContactEditor} />}
               </div>
             </section>
+
+            <BlockedStudents />
           </>
         )}
 
