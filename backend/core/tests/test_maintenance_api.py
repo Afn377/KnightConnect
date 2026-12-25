@@ -1,6 +1,8 @@
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.core.files.base import ContentFile
+from django.core.files.storage import InMemoryStorage
 from django.test import override_settings
 from django.utils import timezone
 
@@ -63,6 +65,19 @@ class MaintenanceTests(APITestCase):
             self.run_job()
 
             self.assertFalse(storage.exists(name))
+
+    def test_one_picture_that_cannot_be_removed_does_not_stop_the_job(self):
+        with override_settings(STORAGES=MEMORY_STORAGES):
+            for _ in range(2):
+                due = make_user(deletion_scheduled_for=timezone.now() - timedelta(minutes=1))
+                due.avatar.save("me.jpg", ContentFile(b"picture"))
+
+            with patch.object(InMemoryStorage, "delete", side_effect=OSError("storage is down")):
+                with self.assertLogs("core.maintenance", "ERROR") as logs:
+                    response = self.run_job()
+
+        self.assertEqual(response.json()["deleted_accounts"], 2)
+        self.assertIn(due.avatar.name, logs.output[-1])
 
     def test_purges_old_login_codes(self):
         LoginCode.objects.create(email="old@rutgers.edu", code_hash="x", expires_at=timezone.now() - timedelta(days=2))
