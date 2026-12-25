@@ -243,6 +243,13 @@ class OpportunityCreateTests(OpportunityFixtures, APITestCase):
         self.assertEqual(len(body["roles"]), 2)
         self.assertEqual((body["team_capacity"], body["confirmed"], body["spots_remaining"]), (3, 1, 2))
 
+    def test_line_breaks_in_the_title_become_spaces(self):
+        response = self.post(title="HackRU\nteam  needed", description="Line one\nLine two")
+
+        self.assertEqual(response.status_code, 201, response.json())
+        self.assertEqual(response.json()["title"], "HackRU team needed")
+        self.assertEqual(response.json()["description"], "Line one\nLine two")
+
     def test_records_funnel_event(self):
         from analytics.models import FunnelEvent
 

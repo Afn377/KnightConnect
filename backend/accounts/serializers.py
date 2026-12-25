@@ -6,6 +6,7 @@ from rest_framework import serializers
 from catalog.models import Event, Interest, Role, Skill
 from catalog.serializers import CatalogSlugField
 from connections.models import ConnectionRequest
+from core.text import single_line
 from core.windows import event_dates, normalize_windows
 
 from .models import ContactMethod, EventInterest, User, UserSkill
@@ -115,6 +116,12 @@ class MeSerializer(serializers.ModelSerializer):
         """Join requests and invites waiting for the user's answer."""
         return ConnectionRequest.objects.answerable().filter(recipient=user).count()
 
+    def validate_display_name(self, name):
+        return single_line(name)
+
+    def validate_major(self, major):
+        return single_line(major)
+
     def validate_skills(self, skills):
         slugs = [entry["skill"].slug for entry in skills]
         if len(slugs) != len(set(slugs)):
@@ -158,6 +165,9 @@ class ContactMethodSerializer(serializers.ModelSerializer):
         fields = ["id", "kind", "value", "is_preferred"]
         # Uniqueness per user is checked in validate(), since the user is not a writable field.
         validators = []
+
+    def validate_value(self, value):
+        return single_line(value)
 
     def validate(self, attrs):
         user = self.context["request"].user

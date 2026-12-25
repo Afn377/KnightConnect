@@ -54,6 +54,9 @@ class ContactMethodCreateTests(APITestCase):
             with self.subTest(kind=kind):
                 self.assertEqual(self.post({"kind": kind, "value": "me@example.com"}).status_code, 201)
 
+    def test_line_breaks_become_spaces(self):
+        self.assertEqual(self.post({"kind": "other", "value": "Signal:\nknight"}).json()["value"], "Signal: knight")
+
     def test_new_preferred_method_replaces_previous_preference(self):
         old = ContactMethod.objects.create(user=self.user, kind="email", value="a@rutgers.edu", is_preferred=True)
 

@@ -10,6 +10,7 @@ from accounts.models import User
 from accounts.serializers import avatar_url
 from catalog.models import Event, Interest, Role, Skill
 from catalog.serializers import CatalogSlugField
+from core.text import single_line
 from core.windows import normalize_windows
 from connections.models import ConnectionRequest
 
@@ -156,6 +157,9 @@ class OpportunitySerializer(serializers.ModelSerializer):
     def get_is_owner(self, obj):
         request = self.context.get("request")
         return bool(request and obj.owner_id == request.user.id)
+
+    def validate_title(self, title):
+        return single_line(title)
 
     def validate_roles(self, roles):
         if not roles and not self.is_draft:

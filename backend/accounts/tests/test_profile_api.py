@@ -114,6 +114,12 @@ class MeUpdateTests(APITestCase):
     def patch(self, data):
         return self.client.patch(self.url, data, format="json")
 
+    def test_line_breaks_in_names_become_spaces(self):
+        body = self.patch({"display_name": "Scarlet\nKnight", "major": "Computer\r\nScience", "bio": "Hi\nthere"}).json()
+
+        self.assertEqual((body["display_name"], body["major"]), ("Scarlet Knight", "Computer Science"))
+        self.assertEqual(body["bio"], "Hi\nthere")
+
     def test_updates_profile_fields(self):
         response = self.patch(
             {
