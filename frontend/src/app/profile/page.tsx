@@ -770,15 +770,15 @@ export default function ProfilePage() {
             {/* Main Profile */}
             <section className="mb-6 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
-                  <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[#FCE7EC] text-xl font-bold text-[#CC0033]">
+                <div className="flex min-w-0 items-center gap-4">
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[#FCE7EC] text-xl font-bold text-[#CC0033]">
                     {profile.avatar_url ? (
                       <Image src={profile.avatar_url} alt="Profile picture" width={64} height={64}
                         className="size-16 rounded-full object-cover" unoptimized />
                     ) : initials}
                   </div>
 
-                  <div>
+                  <div className="min-w-0 break-words">
                     <h2 className="text-lg font-bold">{name}</h2>
 
                     <p className="mt-1 text-sm text-gray-500">
@@ -797,7 +797,7 @@ export default function ProfilePage() {
               </div>
 
               {profile.bio && (
-                <p className="mt-5 text-sm text-gray-600">{profile.bio}</p>
+                <p className="mt-5 whitespace-pre-wrap break-words text-sm text-gray-600">{profile.bio}</p>
               )}
             </section>
 

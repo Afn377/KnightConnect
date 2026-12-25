@@ -109,7 +109,7 @@ export function RequestCard({
 
         <div className="min-w-0 flex-1">
           <h3 className="break-words font-bold"><MaybeLink href={studentHref}>{name}</MaybeLink></h3>
-          <p className="text-xs text-gray-500">
+          <p className="break-words text-xs text-gray-500">
             {studentDetails}
           </p>
         </div>

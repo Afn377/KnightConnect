@@ -479,7 +479,7 @@ export default function RequestsPage() {
           <div className="my-5 flex items-center gap-3 rounded-lg bg-gray-50 p-3">
             <StudentAvatar name={studentName(selectedStudent)} url={selectedStudent?.avatar_url} />
 
-            <div>
+            <div className="min-w-0 break-words">
               <p className="font-semibold">
                 <MaybeLink href={studentHref(selectedStudent)}>
                   {studentName(selectedStudent)}

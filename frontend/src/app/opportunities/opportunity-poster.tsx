@@ -29,7 +29,7 @@ export function OpportunityPoster({ owner }: { owner: Poster }) {
           ) : name}
         </p>
         {(owner.major || owner.year) && (
-          <p className="mt-0.5 text-gray-600">
+          <p className="mt-0.5 break-words text-gray-600">
             {[owner.major, owner.year && owner.year[0].toUpperCase() + owner.year.slice(1)].filter(Boolean).join(" · ")}
           </p>
         )}
