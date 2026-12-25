@@ -248,11 +248,13 @@ function TextField({
   label,
   value,
   onChange,
+  maxLength,
   required = false,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  maxLength: number;
   required?: boolean;
 }) {
   return (
@@ -262,6 +264,7 @@ function TextField({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         required={required}
+        maxLength={maxLength}
         className="mt-2 w-full rounded-md border border-gray-300 bg-white px-3 py-2 font-normal outline-none focus:border-[#CC0033]"
       />
     </label>
@@ -574,6 +577,10 @@ export default function ProfilePage() {
 
   async function saveProfile() {
     if (saving) return;
+    if (!draftProfile.display_name.trim()) {
+      setSaveError("Enter your name.");
+      return;
+    }
     setSaving(true);
     setSaveError("");
 
@@ -980,6 +987,7 @@ export default function ProfilePage() {
           </section>
           <TextField
             label="Name"
+            maxLength={80}
             value={draftProfile.display_name}
             onChange={(value) =>
               setDraftProfile((prev) => ({
@@ -992,6 +1000,7 @@ export default function ProfilePage() {
 
           <TextField
             label="Major"
+            maxLength={100}
             value={draftProfile.major}
             onChange={(value) =>
               setDraftProfile((prev) => ({
@@ -1034,6 +1043,7 @@ export default function ProfilePage() {
                 }))
               }
               rows={3}
+              maxLength={1000}
               className="mt-2 w-full rounded-md border border-gray-300 bg-white px-3 py-2 font-normal outline-none focus:border-[#CC0033]"
               placeholder="Tell teammates a little about yourself..."
             />
@@ -1148,6 +1158,7 @@ export default function ProfilePage() {
                 <TextField
                   key={method.id}
                   label={contactLabel(method.kind)}
+                  maxLength={200}
                   value={draftContacts[String(method.id)] || ""}
                   onChange={(value) =>
                     setDraftContacts((prev) => ({
@@ -1190,6 +1201,7 @@ export default function ProfilePage() {
 
                 <TextField
                   label="Username or Link"
+                  maxLength={200}
                   value={method.value}
                   onChange={(value) =>
                     updateNewContact(method.localId, { value })
