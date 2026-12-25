@@ -2,7 +2,7 @@
 
 import { ArrowLeft, Puzzle } from "lucide-react";
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { Navbar } from "@/components/navbar";
 import { ConnectButton } from "../connect-button";
@@ -40,6 +40,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function OpportunityDetails() {
   const { id } = useParams<{ id: string }>();
+  const pathname = usePathname();
   const params = useSearchParams();
   const fromPosts = params.get("from") === "posts";
   const browseQuery = new URLSearchParams(params.get("browse") ?? "").toString();
@@ -98,7 +99,7 @@ function OpportunityDetails() {
         <div role="alert" className="rounded-lg border border-gray-200 bg-white p-5 text-sm">
           <p>{current.error}</p>
           {current.signIn ? (
-            <Link href="/login" className="mt-2 inline-block text-(--color-scarlet) underline">Sign in</Link>
+            <Link href={`/login?next=${encodeURIComponent(params.size ? `${pathname}?${params}` : pathname)}`} className="mt-2 inline-block text-(--color-scarlet) underline">Sign in</Link>
           ) : (
             <button type="button" onClick={() => setRetry((value) => value + 1)}
               className="mt-2 text-(--color-scarlet) underline">Try again</button>
