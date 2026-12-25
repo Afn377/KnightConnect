@@ -205,6 +205,11 @@ CORS_ALLOW_CREDENTIALS = True
 
 # Django REST Framework
 
+# How many proxies in front of the app can be trusted to add the caller's address to
+# X-Forwarded-For. Rate limits use it to tell signed-out callers apart. With 0 the header,
+# which anyone can send, is ignored. Vercel overwrites it with the real address.
+TRUSTED_PROXY_COUNT = int(os.environ.get("TRUSTED_PROXY_COUNT") or ("1" if os.environ.get("VERCEL") else "0"))
+
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "core.authentication.SessionAuthentication",
@@ -216,6 +221,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PARSER_CLASSES": ["core.parsers.JSONParser"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
+    "NUM_PROXIES": TRUSTED_PROXY_COUNT,
     "DEFAULT_THROTTLE_RATES": {
         # Login code requests, per client (user or IP) and per target email.
         "login_code": os.environ.get("THROTTLE_LOGIN_CODE", "20/hour"),
