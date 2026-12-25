@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: light;
   --background: #ffffff;
   --foreground: #171717;
   --color-scarlet: #cc0033;
@@ -38,13 +39,6 @@
 
   .tag--brand {
     @apply bg-(--color-scarlet-soft) text-(--color-scarlet-dark);
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
   }
 }
 
