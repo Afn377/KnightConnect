@@ -2,7 +2,6 @@ from datetime import timedelta
 from io import BytesIO
 from unittest.mock import patch
 
-from django.conf import settings
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import override_settings
 from django.utils import timezone
@@ -12,7 +11,7 @@ from accounts.deletion import restore_account
 from accounts.login_codes import issue_login_code
 from accounts.models import LoginCode, User
 from core.maintenance import run_maintenance
-from core.testing import RaceTestCase, make_user
+from core.testing import MEMORY_STORAGES, RaceTestCase, make_user
 
 
 def picture():
@@ -21,9 +20,7 @@ def picture():
     return SimpleUploadedFile("me.png", output.getvalue(), "image/png")
 
 
-@override_settings(
-    STORAGES={**settings.STORAGES, "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"}}
-)
+@override_settings(STORAGES=MEMORY_STORAGES)
 class AccountRaceTests(RaceTestCase):
     """The same student does two things at once, e.g. from two tabs or with a double click."""
 

@@ -40,9 +40,12 @@ def delete_accounts_past_grace_period():
         with transaction.atomic():
             # Signing in restores an account, so check again before deleting it.
             user = due.select_for_update().filter(pk=pk).first()
-            if user is not None:
-                user.delete()
-                count += 1
+            if user is None:
+                continue
+            user.delete()
+        if user.avatar:
+            user.avatar.storage.delete(user.avatar.name)
+        count += 1
     return count
 
 

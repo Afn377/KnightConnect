@@ -20,6 +20,11 @@ from accounts.models import User
 from catalog.models import Event
 from opportunities.models import Opportunity
 
+# Keeps uploaded files in memory: ``@override_settings(STORAGES=MEMORY_STORAGES)``.
+MEMORY_STORAGES = {
+    **settings.STORAGES, "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"}
+}
+
 _sequence = itertools.count(1)
 
 
