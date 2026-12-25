@@ -5,7 +5,7 @@ from django.core.exceptions import ValidationError
 from django.core.files.base import ContentFile
 from PIL import Image, ImageOps
 
-ALLOWED_FORMATS = {"JPEG", "PNG", "GIF"}
+ALLOWED_FORMATS = ["JPEG", "PNG", "GIF"]
 AVATAR_SIZE = (256, 256)
 
 
@@ -19,13 +19,11 @@ def process_avatar(upload):
         limit = settings.AVATAR_MAX_UPLOAD_BYTES // (1024 * 1024) or 1
         raise ValidationError(f"Images must be smaller than {limit} MB.")
     try:
-        Image.open(upload).verify()
+        Image.open(upload, formats=ALLOWED_FORMATS).verify()
         upload.seek(0)
-        image = Image.open(upload)
+        image = Image.open(upload, formats=ALLOWED_FORMATS)
         image.load()
     except (Image.DecompressionBombError, OSError, SyntaxError, ValueError):
-        raise ValidationError("Upload a JPG, GIF, or PNG image.")
-    if image.format not in ALLOWED_FORMATS:
         raise ValidationError("Upload a JPG, GIF, or PNG image.")
 
     image = ImageOps.exif_transpose(image).convert("RGB")

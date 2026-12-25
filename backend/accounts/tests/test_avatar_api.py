@@ -79,6 +79,20 @@ class AvatarUploadTests(APITestCase):
     def test_rejects_unsupported_formats(self):
         self.assertEqual(self.upload(image_file(name="photo.bmp", image_format="BMP")).status_code, 400)
 
+    def test_accepts_phone_photos_that_hold_several_pictures(self):
+        """Phones save HDR and portrait shots as a .jpg that Pillow calls MPO."""
+        buffer = io.BytesIO()
+        picture = Image.new("RGB", (800, 400), (200, 30, 30))
+        picture.save(buffer, format="MPO", save_all=True, append_images=[picture.resize((80, 40))])
+        photo = SimpleUploadedFile("photo.jpg", buffer.getvalue(), content_type="image/jpeg")
+
+        self.assertEqual(self.upload(photo).status_code, 200)
+
+    def test_rejects_damaged_files_of_unsupported_formats(self):
+        damaged = SimpleUploadedFile("photo.png", b"qoif" + bytes([0, 0, 0, 40, 0, 0, 0, 40, 3, 0]))
+
+        self.assertEqual(self.upload(damaged).status_code, 400)
+
     @override_settings(AVATAR_MAX_UPLOAD_BYTES=100)
     def test_rejects_large_files(self):
         self.assertEqual(self.upload(image_file()).status_code, 400)
