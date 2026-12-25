@@ -35,7 +35,7 @@ class MailProviderDownTests(APITestCase):
         self.assertNotIn("_auth_user_id", self.client.session)
 
     def test_requesting_a_code_explains_the_problem(self):
-        with self.assertLogs("accounts.login_codes", "ERROR") as logs:
+        with self.assertLogs("django.request", "ERROR"), self.assertLogs("accounts.login_codes", "ERROR") as logs:
             response = self.client.post("/api/auth/request-code/", {"email": "netid@rutgers.edu"}, format="json")
 
         self.assertEqual(response.status_code, 503)

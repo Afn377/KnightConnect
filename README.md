@@ -88,8 +88,26 @@ Rate limits are counted in a database table on PostgreSQL and in memory on
 SQLite (`CACHE_BACKEND` overrides this). `migrate` creates the table, so run it
 before deploying.
 
-Set `FRONTEND_URL` to the deployed frontend's address so links in emails open
-the right site.
+### Production settings
+
+Set `DJANGO_DEBUG=false` and at least these; `backend/.env.example` describes the
+optional ones.
+
+| Variable | Value |
+| --- | --- |
+| `DJANGO_SECRET_KEY` | A private random value; the example value is refused |
+| `DJANGO_ALLOWED_HOSTS` | The API's host name |
+| `CORS_ALLOWED_ORIGINS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `FRONTEND_URL` | The frontend's address, used to allow its requests and for links in emails |
+| `DATABASE_URL` | Neon's pooled connection string |
+| `EMAIL_BACKEND`, `EMAIL_HOST`, ... | A mail provider; without one, sign-in codes are only printed to the log |
+| `CRON_SECRET`, `R2_*` | See Scheduled jobs and Local setup |
+| `TRUSTED_PROXY_COUNT` | Proxies in front of the API that set `X-Forwarded-For` (1 on Vercel by default, otherwise 0) |
+
+HTTP requests are redirected to HTTPS except `/api/health/`, so the proxy must
+send `X-Forwarded-Proto` (Vercel does). The frontend and API must share a site,
+e.g. `app.example.com` and `api.example.com`: browsers don't send the session
+cookie between two `*.vercel.app` addresses.
+`python manage.py check --deploy` should report no issues.
 
 ### Tests
 
