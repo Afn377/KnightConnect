@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, afnan, finish-main-flow]
+    branches: [main, afnan]
   pull_request:
 
 jobs:
