@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { UserRound } from "lucide-react";
 import { BlockedStudents } from "@/components/blocked-students";
+import { DeleteAccount } from "@/components/delete-account";
 import { Dialog } from "@/components/dialog";
 import { InviteSwitch } from "@/components/invite-switch";
 import { Navbar } from "@/components/navbar";
@@ -997,6 +998,7 @@ export default function ProfilePage() {
             </section>
 
             <BlockedStudents />
+            <DeleteAccount />
           </>
         )}
 
