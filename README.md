@@ -166,6 +166,7 @@ conflicts, 429 when rate limited, and 503 when a sign-in code could not be email
 | POST | `/reports/` | Report a user |
 | POST | `/analytics/track/` | Record `opportunity_viewed` or `recommendation_viewed` |
 | GET | `/analytics/funnel/` | Staff only: funnel counts (`start`, `end` as YYYY-MM-DD) |
+| GET | `/analytics/pilot/` | Staff only: qualified-match and useful-connection rates (`start`, `end`) |
 | GET, POST | `/internal/maintenance/` | Scheduled housekeeping; requires `Authorization: Bearer $CRON_SECRET` |
 
 ### Apps

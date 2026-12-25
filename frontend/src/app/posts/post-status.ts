@@ -12,7 +12,7 @@ function beforeDeadline(post: Timing, now: number) {
   return !!post.expires_at && Date.parse(post.expires_at) > now;
 }
 
-/** What the owner sees. An open post past its deadline is over even before the hourly job marks it expired. */
+/** What the owner sees. An open post past its deadline is over even before the daily job marks it expired. */
 export function postStatus(post: Timing, now: number) {
   if (post.status === "draft") return "Draft";
   if (post.status === "closed") return "Closed";

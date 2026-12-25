@@ -8,7 +8,7 @@ from opportunities.models import Opportunity
 
 
 class PastDeadlineTests(APITestCase):
-    """A post past its deadline is over for everyone, even before the hourly job marks it expired."""
+    """A post past its deadline is over for everyone, even before the daily job marks it expired."""
 
     def setUp(self):
         super().setUp()
