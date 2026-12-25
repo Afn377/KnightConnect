@@ -11,3 +11,14 @@ class SessionAuthentication(DRFSessionAuthentication):
 
     def authenticate_header(self, request):
         return "Session"
+
+
+class CsrfForAnonymous(DRFSessionAuthentication):
+    """Check the CSRF token without looking at who is signed in, for the sign-in endpoints.
+
+    Session authentication only checks it for signed-in users.
+    """
+
+    def authenticate(self, request):
+        self.enforce_csrf(request)
+        return None

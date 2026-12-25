@@ -11,6 +11,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core.authentication import CsrfForAnonymous
 from core.throttles import EmailRateThrottle, ScopedRateThrottle
 
 from .avatars import process_avatar
@@ -41,7 +42,7 @@ class RequestCodeView(APIView):
     endpoint cannot be used to discover who has signed up.
     """
 
-    authentication_classes = []
+    authentication_classes = [CsrfForAnonymous]
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle, EmailRateThrottle]
     throttle_scope = "login_code"
@@ -59,7 +60,7 @@ class RequestCodeView(APIView):
 class VerifyCodeView(APIView):
     """Exchange a valid one-time code for a session, creating the account on first sign-in."""
 
-    authentication_classes = []
+    authentication_classes = [CsrfForAnonymous]
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "login_verify"
