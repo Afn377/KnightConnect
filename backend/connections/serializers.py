@@ -104,8 +104,12 @@ class SendRequestSerializer(serializers.Serializer):
     to ``recipient``; otherwise it is a JOIN request to the owner.
     """
 
-    opportunity = serializers.PrimaryKeyRelatedField(queryset=Opportunity.objects.all())
-    recipient = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), required=False)
+    opportunity = serializers.PrimaryKeyRelatedField(
+        queryset=Opportunity.objects.all(), error_messages={"does_not_exist": "This opportunity is no longer available."}
+    )
+    recipient = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.all(), required=False, error_messages={"does_not_exist": "This student isn't available."}
+    )
     role = serializers.SlugField(required=False, allow_null=True)
     message = serializers.CharField(max_length=500, required=False, allow_blank=True)
 

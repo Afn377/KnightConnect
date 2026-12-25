@@ -1,4 +1,5 @@
 from datetime import timedelta
+from uuid import uuid4
 
 from django.core import mail
 from django.test import override_settings
@@ -89,6 +90,17 @@ class SendRequestTests(RequestFixtures, APITestCase):
         self.assertEqual(event.opportunity, self.opportunity)
         self.assertEqual(event.connection_request, ConnectionRequest.objects.get())
         self.assertEqual(event.metadata, {"kind": "join"})
+
+    def test_a_post_or_student_deleted_meanwhile_is_explained(self):
+        self.login(self.owner)
+        response = self.send(recipient=str(uuid4()))
+        self.assertEqual((response.status_code, response.json()), (400, {"recipient": ["This student isn't available."]}))
+
+        self.login(self.student)
+        response = self.send(opportunity=str(uuid4()))
+        self.assertEqual(
+            (response.status_code, response.json()), (400, {"opportunity": ["This opportunity is no longer available."]})
+        )
 
     def test_invite_requires_recipient(self):
         self.login(self.owner)
