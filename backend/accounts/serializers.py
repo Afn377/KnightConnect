@@ -5,6 +5,7 @@ from rest_framework import serializers
 
 from catalog.models import Event, Interest, Role, Skill
 from catalog.serializers import CatalogSlugField
+from connections.models import ConnectionRequest
 from core.windows import event_dates, normalize_windows
 
 from .models import ContactMethod, EventInterest, User, UserSkill
@@ -84,6 +85,7 @@ class MeSerializer(serializers.ModelSerializer):
     interested_events = CatalogSlugField(many=True, queryset=Event.objects.all(), required=False)
     event_availability = EventAvailabilitySerializer(source="event_interests", many=True, required=False)
     skills = UserSkillSerializer(source="user_skills", many=True, required=False)
+    pending_requests = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -104,9 +106,14 @@ class MeSerializer(serializers.ModelSerializer):
             "event_availability",
             "skills",
             "is_profile_complete",
+            "pending_requests",
             "created_at",
         ]
         read_only_fields = ["id", "email", "is_profile_complete", "created_at"]
+
+    def get_pending_requests(self, user):
+        """Join requests and invites waiting for the user's answer."""
+        return ConnectionRequest.objects.answerable().filter(recipient=user).count()
 
     def validate_skills(self, skills):
         slugs = [entry["skill"].slug for entry in skills]

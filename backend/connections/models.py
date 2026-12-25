@@ -2,9 +2,16 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Greatest, Least
+from django.utils import timezone
 
 from core.models import TimeStampedModel, UUIDModel
 from opportunities.models import Opportunity, OpportunityRole
+
+
+class ConnectionRequestQuerySet(models.QuerySet):
+    def answerable(self):
+        """Pending requests that can still be accepted: their post hasn't passed its deadline."""
+        return self.filter(status=ConnectionRequest.Status.PENDING, opportunity__expires_at__gt=timezone.now())
 
 
 class ConnectionRequest(UUIDModel, TimeStampedModel):
@@ -55,6 +62,8 @@ class ConnectionRequest(UUIDModel, TimeStampedModel):
     message = models.TextField(max_length=500, blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
     responded_at = models.DateTimeField(null=True, blank=True)
+
+    objects = ConnectionRequestQuerySet.as_manager()
 
     class Meta:
         ordering = ["-created_at"]

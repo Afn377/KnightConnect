@@ -168,7 +168,7 @@ class AvatarView(APIView):
         user.avatar.save("avatar.jpg", content, save=True)
         if previous:
             user.avatar.storage.delete(previous)
-        return Response({"avatar_url": MeSerializer(user, context={"request": request}).data["avatar_url"]})
+        return Response({"avatar_url": MeSerializer(context={"request": request}).get_avatar_url(user)})
 
     def delete(self, request):
         user = request.user

@@ -123,7 +123,7 @@ conflicts, and 429 when rate limited.
 | POST | `/auth/request-code/` | Email a 6-digit sign-in code to a Rutgers address (public) |
 | POST | `/auth/verify-code/` | Sign in with the code; creates the account or restores one pending deletion (public) |
 | POST | `/auth/logout/` | Sign out |
-| GET, PATCH | `/me/` | Own profile, including major, year, interested events and availability for each |
+| GET, PATCH | `/me/` | Own profile, including major, year, interested events and availability for each, and `pending_requests` (how many wait for your answer) |
 | POST, DELETE | `/me/avatar/` | Upload (multipart `image`) or remove the profile picture |
 | DELETE | `/me/` | Schedule account deletion after a 3-day recovery period |
 | GET, POST | `/me/contact-methods/` | List or add contact methods |
@@ -131,7 +131,7 @@ conflicts, and 429 when rate limited.
 | GET | `/users/{id}/` | Another student's public profile |
 | GET, POST | `/skills/`, `/roles/`, `/interests/` | Catalog lists (`search`), or add an entry by name (returns the existing one if it matches) |
 | GET | `/events/` | Active events that haven't ended, with location and status (`status`) |
-| GET, POST | `/opportunities/` | Browse with a `match` for each card (`q`, `event`, `role`, `skill`, `interest`, `type`, `commitment`, `location`, `status`, `sort=best_match\|newest`), or post (`draft: true` saves a draft) |
+| GET, POST | `/opportunities/` | Browse with a `match` and `my_request` (your latest request on it) for each card (`q`, `event`, `role`, `skill`, `interest`, `type`, `commitment`, `location`, `status`, `sort=best_match\|newest`), or post (`draft: true` saves a draft) |
 | GET | `/opportunities/mine/` | Own posts with tab counts (`status=active\|closed\|expired\|draft`) |
 | GET, PATCH, DELETE | `/opportunities/{id}/` | View; as the owner, edit or delete |
 | POST | `/opportunities/{id}/publish/` | Publish a draft |
