@@ -186,7 +186,12 @@ function OpportunityDetails() {
               )}
               <h2 className="font-bold">Team status</h2>
               <p className="mt-1 text-gray-700">{post.confirmed} of {post.team_capacity} teammates confirmed</p>
-              {!post.is_owner && <div className="mt-4"><ConnectButton opportunity={post} label="Send request" /></div>}
+              {post.is_owner ? (
+                <Link href={`/posts/${post.id}`}
+                  className="mt-4 block rounded-md bg-(--color-scarlet) px-3 py-2 text-center text-sm font-semibold text-white hover:bg-(--color-scarlet-dark)">
+                  Manage post
+                </Link>
+              ) : <div className="mt-4"><ConnectButton opportunity={post} label="Send request" /></div>}
             </aside>
           </div>
         </>
