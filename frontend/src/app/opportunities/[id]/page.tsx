@@ -7,6 +7,7 @@ import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { Navbar } from "@/components/navbar";
 import { SafetyMenu } from "@/components/safety-menu";
 import { TeamMembers } from "@/components/team-members";
+import { api } from "@/lib/api";
 import { ConnectButton } from "../connect-button";
 import type { CatalogItem, Opportunity } from "../opportunity-card";
 import { OpportunityPoster } from "../opportunity-poster";
@@ -84,6 +85,12 @@ function OpportunityDetails() {
           return;
         }
         setResult({ key, post });
+        if (!post.is_owner) {
+          // Counted for the pilot funnel; the page doesn't depend on it.
+          api("analytics/track/", {
+            method: "POST", body: JSON.stringify({ event_type: "opportunity_viewed", opportunity: post.id }),
+          }).catch(() => undefined);
+        }
       } catch {
         if (!controller.signal.aborted) setResult({ key, error: "Could not load this opportunity." });
       }
