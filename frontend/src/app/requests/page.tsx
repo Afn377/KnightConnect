@@ -12,8 +12,6 @@ import { studentDetails } from "@/lib/students";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-
 type Tab = "received" | "sent" | "history";
 
 type Student = {
@@ -73,32 +71,6 @@ type RequestsResponse = {
   previous: string | null;
   next: string | null;
 };
-
-async function getErrorMessage(response: Response): Promise<string> {
-  try {
-    const data: unknown = await response.json();
-
-    if (typeof data === "object" && data !== null) {
-      const record = data as Record<string, unknown>;
-
-      if (typeof record.detail === "string") {
-        return record.detail;
-      }
-
-      const first = Object.values(record)[0];
-
-      if (typeof first === "string") return first;
-
-      if (Array.isArray(first)) {
-        return first.map(String).join(", ");
-      }
-    }
-  } catch {
-    // Use the fallback error message.
-  }
-
-  return `Request failed (${response.status}).`;
-}
 
 // Names that aren't just the API's word with a capital letter.
 const CONTACT_LABELS: Record<string, string> = { github: "GitHub", linkedin: "LinkedIn" };
@@ -215,40 +187,25 @@ export default function RequestsPage() {
     });
     if (activeTab !== "history") query.set("box", activeTab === "sent" ? "outgoing" : "incoming");
 
-    async function loadRequests() {
-      try {
-        const response = await fetch(`${API_URL}/api/requests/?${query}`, {
-          credentials: "include",
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        if (controller.signal.aborted) return;
-        // DRF returns 404 when an action empties the last page.
-        if (response.status === 404 && page > 1) {
-          setPage(page - 1);
-          return;
-        }
-        if (response.status === 401 || response.status === 403) {
-          setCounts(undefined);
-          setResult({ key, error: "Please log in to view your connection requests.", signedOut: true });
-          return;
-        }
-        if (!response.ok) throw new Error(await getErrorMessage(response));
-
-        const data: RequestsResponse = await response.json();
+    api<RequestsResponse>(`requests/?${query}`, { signal: controller.signal })
+      .then((data) => {
         if (controller.signal.aborted) return;
         setCounts(data.counts);
         setResult({ key, data });
-      } catch (caught) {
+      })
+      .catch((caught) => {
         if (controller.signal.aborted) return;
-        setResult({
-          key,
-          error: caught instanceof Error ? caught.message : "Could not load requests.",
-        });
-      }
-    }
-
-    void loadRequests();
+        const status = caught instanceof ApiError ? caught.status : 0;
+        // DRF returns 404 when an action empties the last page.
+        if (status === 404 && page > 1) {
+          setPage(page - 1);
+        } else if (status === 401) {
+          setCounts(undefined);
+          setResult({ key, error: "Sign in to view your connection requests.", signedOut: true });
+        } else {
+          setResult({ key, error: caught instanceof Error ? caught.message : "Could not load requests." });
+        }
+      });
     return () => controller.abort();
   }, [activeTab, key, page]);
 
