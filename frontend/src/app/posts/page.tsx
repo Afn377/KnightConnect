@@ -126,6 +126,8 @@ export default function PostsPage() {
       setActionFeedback({ message: actions[action].done, error: false });
     } catch (error) {
       setActionFeedback({ message: error instanceof Error ? error.message : "Could not update the post.", error: true });
+      // The post has changed since the list was loaded, for example in another tab.
+      if (error instanceof PostsApiError && [404, 409].includes(error.status)) setRetry((value) => value + 1);
     } finally {
       setConfirming(undefined);
       setUpdating(null);
