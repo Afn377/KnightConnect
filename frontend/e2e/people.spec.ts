@@ -186,6 +186,10 @@ test("a student reports a poster, blocks them, and unblocks them", async ({ brow
   await expect(page.getByText("Your profile doesn’t cover everything this post requires.")).toBeVisible();
   await screenshot(page, "people-post");
   await phoneScreenshot(page, "people-post-phone");
+  await page.getByRole("link", { name: "Pos Ter", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Pos Ter", level: 1 })).toBeVisible();
+  await page.getByRole("link", { name: "Back to the post" }).click();
+  await expect(page.getByRole("heading", { name: "People Track Dorm Swap" })).toBeVisible();
 
   const menu = page.getByRole("button", { name: "Report or block Pos Ter" });
   await menu.click();
