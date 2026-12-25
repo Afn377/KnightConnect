@@ -430,8 +430,14 @@ export function PostForm({ post, events, tracks, roles, skills }: {
         className="m-auto w-[calc(100%_-_2rem)] max-w-sm rounded-xl border border-gray-200 bg-white p-6 text-center shadow-xl backdrop:bg-black/60">
         <CircleCheck className="mx-auto mb-3 text-green-700" size={30} aria-hidden="true" />
         <h2 id="published-heading" className="font-bold">Your opportunity is posted!</h2>
-        <Link href="/posts" onNavigate={() => confirmation.current?.close()}
-          className={`mt-4 inline-block ${primary}`}>Back to your posts</Link>
+        <div className="mt-4 grid gap-2">
+          {saved && (
+            <Link href={`/posts/${saved.id}`} onNavigate={() => confirmation.current?.close()}
+              className={`block ${primary}`}>Find teammates to invite</Link>
+          )}
+          <Link href="/posts" onNavigate={() => confirmation.current?.close()}
+            className={`block ${secondary}`}>Back to your posts</Link>
+        </div>
       </dialog>
     </div>
   );
