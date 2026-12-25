@@ -2,8 +2,10 @@
 
 import { Plus } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Navbar } from "@/components/navbar";
+import { canReopen, deadlineText, postStatus, postTitle, statusTone } from "./post-status";
 import { postsApi, PostsApiError, type OwnPost } from "./posts-api";
 
 const tabs = [
@@ -17,7 +19,13 @@ type PostsResponse = {
   previous: string | null;
   next: string | null;
 };
-const dateFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/New_York" });
+type Action = "withdraw" | "reopen" | "delete";
+
+const actions = {
+  withdraw: { label: "Withdraw post", busy: "Withdrawing…", done: "Post withdrawn. Find it under Closed Posts." },
+  reopen: { label: "Reopen post", busy: "Reopening…", done: "Post reopened. It’s back in Browse." },
+  delete: { label: "Delete draft", busy: "Deleting…", done: "Draft deleted." },
+};
 
 function CreatePostLink() {
   return (
@@ -31,21 +39,20 @@ function PostCard({ post, loadedAt, updating, onAction }: {
   post: OwnPost;
   loadedAt: number;
   updating: string | null;
-  onAction: (post: OwnPost) => void;
+  onAction: (post: OwnPost, action: Action) => void;
 }) {
-  const expired = post.status === "expired" ||
-    (post.status === "open" && post.expires_at && Date.parse(post.expires_at) <= loadedAt);
-  const status = expired ? "Expired" : post.status === "open" ? "Active" : post.status === "draft" ? "Draft" : "Closed";
-  const badgeTone = status === "Active" ? "tag--positive" : status === "Expired" ? "tag--negative" : "";
-  const hasAction = status === "Draft" || status === "Active";
+  const status = postStatus(post, loadedAt);
+  const title = postTitle(post);
+  const action: Action | undefined = status === "Draft" ? "delete" : status === "Active" ? "withdraw"
+    : canReopen(post, loadedAt) ? "reopen" : undefined;
   return (
     <article className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
       <header className="flex justify-between gap-2 border-b border-gray-200 pb-3">
         <div className="min-w-0">
-          <h3 className="break-words font-bold">{post.title || "Untitled hackathon post"}</h3>
+          <h3 className="break-words font-bold">{title}</h3>
           {post.event && <p className="mt-1 text-xs text-gray-600">{post.event.name}</p>}
         </div>
-        <span className={`tag shrink-0 whitespace-nowrap ${badgeTone}`}>
+        <span className={`tag shrink-0 whitespace-nowrap ${statusTone(status)}`}>
           {status}
         </span>
       </header>
@@ -59,28 +66,34 @@ function PostCard({ post, loadedAt, updating, onAction }: {
       {post.expires_at && (
         <div>
           <p className="text-sm text-gray-600">{status === "Active" ? "Recruiting closes" : "Recruiting deadline"}</p>
-          <time dateTime={post.expires_at} className="text-xs font-semibold">{dateFormat.format(new Date(post.expires_at))} ET</time>
+          <time dateTime={post.expires_at} className="text-xs font-semibold">{deadlineText(post.expires_at)}</time>
         </div>
       )}
       {status !== "Draft" && (
-        <div>
-          <p className="text-sm text-gray-600">Pending requests</p>
-          <p className="text-xs font-semibold">{post.pending_requests ?? 0}</p>
-        </div>
+        <dl className="grid grid-cols-2 gap-2">
+          <div>
+            <dt className="text-sm text-gray-600">Pending requests</dt>
+            <dd className="text-xs font-semibold">{post.pending_requests ?? 0}</dd>
+          </div>
+          <div>
+            <dt className="text-sm text-gray-600">Team</dt>
+            <dd className="text-xs font-semibold">{post.confirmed} of {post.team_capacity} confirmed</dd>
+          </div>
+        </dl>
       )}
-      <div className={`mt-auto grid gap-2 ${hasAction ? "sm:grid-cols-2" : ""}`}>
+      <div className={`mt-auto grid gap-2 ${action ? "sm:grid-cols-2" : ""}`}>
         <Link
-          href={status === "Draft" ? `/posts/new?draft=${encodeURIComponent(post.id)}` : `/opportunities/${post.id}?from=posts`}
+          href={status === "Draft" ? `/posts/new?draft=${encodeURIComponent(post.id)}` : `/posts/${post.id}`}
+          aria-label={`${status === "Draft" ? "Resume draft" : "Manage post"}: ${title}`}
           className="rounded-md border border-gray-300 px-3 py-2 text-center text-sm font-medium hover:bg-gray-50 hover:text-(--color-scarlet)"
         >
-          {status === "Draft" ? "Resume draft" : "View post"}
+          {status === "Draft" ? "Resume draft" : "Manage post"}
         </Link>
-        {hasAction && (
-          <button type="button" disabled={updating !== null} onClick={() => onAction(post)}
-            className="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-(--color-scarlet-dark) hover:bg-red-50 disabled:opacity-60">
-            {status === "Draft"
-              ? (updating === post.id ? "Deleting…" : "Delete draft")
-              : (updating === post.id ? "Withdrawing…" : "Withdraw post")}
+        {action && (
+          <button type="button" disabled={updating !== null} onClick={() => onAction(post, action)}
+            aria-label={`${actions[action].label}: ${title}`}
+            className={`rounded-md border border-gray-300 px-3 py-2 text-sm font-medium disabled:opacity-60 ${action === "reopen" ? "hover:bg-gray-50" : "text-(--color-scarlet-dark) hover:bg-red-50"}`}>
+            {updating === post.id ? actions[action].busy : actions[action].label}
           </button>
         )}
       </div>
@@ -93,33 +106,37 @@ export default function PostsPage() {
   const [page, setPage] = useState(1);
   const [retry, setRetry] = useState(0);
   const [updating, setUpdating] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<{ post: OwnPost; action: "withdraw" | "delete" }>();
   const [actionFeedback, setActionFeedback] = useState<{ message: string; error: boolean }>();
   const key = `${tab}:${page}:${retry}`;
   const [result, setResult] = useState<{ key: string; data?: PostsResponse; error?: string; signedOut?: boolean; loadedAt: number }>();
   const current = result?.key === key ? result : undefined;
   const counts = result?.data?.counts;
 
-  async function updatePost(post: OwnPost) {
-    const isDraft = post.status === "draft";
-    const title = post.title || "Untitled hackathon post";
-    const confirmation = isDraft
-      ? `Delete “${title}”? This can’t be undone.`
-      : `Withdraw “${title}”? This closes recruiting. Pending requests can still be reviewed until the deadline.`;
-    if (updating || !window.confirm(confirmation)) return;
+  async function updatePost(post: OwnPost, action: Action) {
+    if (updating) return;
     setUpdating(post.id);
     setActionFeedback(undefined);
     const path = `opportunities/${encodeURIComponent(post.id)}/`;
     try {
-      await postsApi(isDraft ? `${path}?draft_only=1` : `${path}close/`, { method: isDraft ? "DELETE" : "POST" });
+      if (action === "delete") await postsApi(`${path}?draft_only=1`, { method: "DELETE" });
+      else await postsApi(`${path}${action === "withdraw" ? "close" : "reopen"}/`, { method: "POST" });
       setPage(1);
       setRetry((value) => value + 1);
-      setActionFeedback({ message: isDraft ? "Draft deleted." : "Post withdrawn. Find it under Closed Posts.", error: false });
+      setActionFeedback({ message: actions[action].done, error: false });
     } catch (error) {
       setActionFeedback({ message: error instanceof Error ? error.message : "Could not update the post.", error: true });
     } finally {
+      setConfirming(undefined);
       setUpdating(null);
     }
   }
+
+  // This page stays mounted when hidden, so an old message would still be here on the next visit.
+  useLayoutEffect(() => () => {
+    setActionFeedback(undefined);
+    setConfirming(undefined);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -131,6 +148,11 @@ export default function PostsPage() {
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
+        // The API answers 404 when posts were removed and this page no longer exists.
+        if (error instanceof PostsApiError && error.status === 404 && page > 1) {
+          setPage(page - 1);
+          return;
+        }
         setResult({
           key,
           error: error instanceof Error ? error.message : "Could not load your posts.",
@@ -174,14 +196,17 @@ export default function PostsPage() {
             <div role="alert" className="rounded-lg border border-gray-200 bg-white p-4 text-sm">
               <p>{current.signedOut ? "Sign in to view your posts." : current.error}</p>
               {current.signedOut
-                ? <Link href="/login" className="mt-2 inline-block underline">Sign in</Link>
+                ? <Link href={`/login?next=${encodeURIComponent("/posts")}`} className="mt-2 inline-block underline">Sign in</Link>
                 : <button type="button" className="mt-2 underline" onClick={() => setRetry((value) => value + 1)}>Try again</button>}
             </div>
           )}
           {current?.data && (current.data.results.length ? (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {current.data.results.map((post) => (
-                <PostCard key={post.id} post={post} loadedAt={current.loadedAt} updating={updating} onAction={updatePost} />
+                <PostCard key={post.id} post={post} loadedAt={current.loadedAt} updating={updating} onAction={(target, action) => {
+                    if (action === "reopen") void updatePost(target, action);
+                    else setConfirming({ post: target, action });
+                  }} />
               ))}
             </div>
           ) : (
@@ -196,6 +221,15 @@ export default function PostsPage() {
           )}
         </section>
       </div>
+      {confirming && (
+        <ConfirmDialog title={`${confirming.action === "delete" ? "Delete" : "Withdraw"} “${postTitle(confirming.post)}”?`}
+          label={actions[confirming.action].label} busyLabel={actions[confirming.action].busy} busy={updating !== null}
+          onClose={() => setConfirming(undefined)}
+          onConfirm={() => void updatePost(confirming.post, confirming.action)}>
+          <p>{confirming.action === "delete" ? "This can’t be undone."
+            : "This closes recruiting. Pending requests can still be reviewed, and you can reopen the post, until the deadline."}</p>
+        </ConfirmDialog>
+      )}
     </main>
   );
 }

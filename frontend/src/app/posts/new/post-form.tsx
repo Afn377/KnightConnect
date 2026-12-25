@@ -2,39 +2,76 @@
 
 import { Check, CircleCheck, X } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
-import { postsApi, type CatalogEntry, type EventEntry, type OwnPost } from "../posts-api";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { postsApi, PostsApiError, type CatalogEntry, type EventEntry, type OwnPost } from "../posts-api";
 
 const steps = ["Choose a hackathon", "Project Interests", "Teammates Needed", "Availability"];
 const descriptions = [
   "Select an event and recruiting deadline.",
   "You can form a team before deciding what to build.",
-  "Add open roles, capacity, and preferred skills.",
+  "Add open roles, capacity, and skills.",
   "Set the minimum commitment required from teammates.",
 ];
-const field = "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-normal focus-visible:outline-2 focus-visible:outline-(--color-scarlet)";
+const field = "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-normal focus-visible:outline-2 focus-visible:outline-(--color-scarlet) aria-invalid:border-red-600";
 const primary = "rounded-md bg-(--color-scarlet) px-4 py-2 text-sm font-semibold text-white hover:bg-(--color-scarlet-dark) disabled:opacity-60";
 const secondary = "rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-gray-50 disabled:opacity-60";
+
+// The step that shows each API field, so an error from the server can be shown next to its field.
+const fieldSteps: Record<string, number> = {
+  location_type: 1, event: 1, expires_at: 1,
+  title: 2, description: 2, interests: 2, project_ideas: 2,
+  roles: 3, team_capacity: 3, skills: 3,
+  commitment: 4, required_availability: 4,
+};
+type FormError = { message: string; field?: string };
+type ControlProps = { id: string; "aria-invalid"?: boolean; "aria-describedby"?: string };
+
+const maxTeam = 12;
+const maxOpenTime = 30 * 24 * 60 * 60 * 1000;
+const deadlineFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
+
+function generatedTitle(eventName: string) {
+  return `${eventName.slice(0, 96)} Teammates Needed`;
+}
+
+function skillSlugs(post: OwnPost | undefined, requirement: string) {
+  return post?.skills.filter(({ requirement_type }) => requirement_type === requirement).map(({ skill }) => skill.slug) ?? [];
+}
 
 function localDateTime(date: Date) {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
   return local.toISOString().slice(0, 16);
 }
 
+function deadlineError(deadline: string, event?: EventEntry, publishedAt?: string | null): FormError | undefined {
+  const problem = (message: string) => ({ field: "expires_at", message });
+  if (!deadline) return problem("Choose a recruiting deadline.");
+  const time = new Date(deadline).getTime();
+  const now = Date.now();
+  if (!Number.isFinite(time) || time <= now) return problem("Choose a deadline in the future.");
+  if (event && time > Date.parse(event.recruiting_ends_at)) return problem("Choose a deadline by the hackathon’s recruiting cutoff.");
+  if (time > (publishedAt ? Date.parse(publishedAt) : now) + maxOpenTime) {
+    return problem(`Recruiting can stay open for up to 30 days${publishedAt ? " after a post is published" : ""}.`);
+  }
+}
+
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="grid gap-1.5 text-sm font-medium">{label}{children}</label>;
 }
 
-function CatalogPicker({ label, options, selected, onChange }: {
+function CatalogPicker({ label, hint, control, options, selected, onChange }: {
   label: string;
+  hint?: string;
+  control: ControlProps;
   options: CatalogEntry[];
   selected: string[];
   onChange: (values: string[]) => void;
 }) {
+  const select = useRef<HTMLSelectElement>(null);
   return (
     <div className="space-y-2">
       <Field label={label}>
-        <select className={field} value="" onChange={(event) => {
+        <select ref={select} {...control} className={field} value="" onChange={(event) => {
           if (event.target.value) onChange([...selected, event.target.value]);
         }}>
           <option value="">Choose an option</option>
@@ -43,13 +80,17 @@ function CatalogPicker({ label, options, selected, onChange }: {
           ))}
         </select>
       </Field>
-      <ul className="flex flex-wrap gap-1.5">
+      {hint && <p id={`${control.id}-hint`} className="text-xs text-gray-600">{hint}</p>}
+      <ul aria-label={`Selected: ${label}`} aria-live="polite" className="flex flex-wrap gap-1.5">
         {selected.map((slug) => {
           const name = options.find((entry) => entry.slug === slug)?.name ?? slug;
           return (
             <li key={slug}>
               <button type="button" aria-label={`Remove ${name}`}
-                onClick={() => onChange(selected.filter((value) => value !== slug))}
+                onClick={() => {
+                  onChange(selected.filter((value) => value !== slug));
+                  select.current?.focus();
+                }}
                 className="tag hover:bg-gray-200">
                 {name}<X size={12} aria-hidden="true" />
               </button>
@@ -61,140 +102,197 @@ function CatalogPicker({ label, options, selected, onChange }: {
   );
 }
 
-/** The four-step hackathon recruiting form, shared by new posts and saved drafts. */
-export function PostForm({ draft, events, tracks, roles, skills }: {
-  draft?: OwnPost;
+/** The four-step hackathon recruiting form, shared by new posts, saved drafts, and editing a published post. */
+export function PostForm({ post, events, tracks, roles, skills }: {
+  post?: OwnPost;
   events: EventEntry[];
   tracks: CatalogEntry[];
   roles: CatalogEntry[];
   skills: CatalogEntry[];
 }) {
-  const [step, setStep] = useState(Math.min(4, Math.max(1, draft?.draft_step ?? 1)));
-  const [draftId, setDraftId] = useState(draft?.id);
-  const [eventSlug, setEventSlug] = useState(draft?.event?.slug ?? "");
-  const [location, setLocation] = useState(draft?.location_type ?? "in_person");
+  const live = !!post && post.status !== "draft";
+  // A draft can outlive its hackathon's recruiting period, so start where another one can be chosen.
+  const eventClosed = !live && !!post?.event && !events.some(({ slug, is_recruiting }) => slug === post.event?.slug && is_recruiting);
+  const [step, setStep] = useState(live || eventClosed ? 1 : Math.min(4, Math.max(1, post?.draft_step ?? 1)));
+  const [saved, setSaved] = useState(post);
+  const confirmed = post?.confirmed ?? 1;
+  const maxSpots = maxTeam - confirmed;
+  const [eventSlug, setEventSlug] = useState(post?.event?.slug ?? "");
+  const [location, setLocation] = useState(post?.location_type ?? "in_person");
   const [eventStatus, setEventStatus] = useState(events.find(({ slug }) => slug === eventSlug)?.status ?? "");
-  const [deadline, setDeadline] = useState(draft?.expires_at ? localDateTime(new Date(draft.expires_at)) : "");
-  const [selectedTracks, setTracks] = useState(draft?.interests.map(({ slug }) => slug) ?? []);
-  const [ideas, setIdeas] = useState(draft?.project_ideas ?? "");
-  const [selectedRoles, setRoles] = useState(draft?.roles.map(({ role }) => role.slug) ?? []);
-  const [selectedSkills, setSkills] = useState(draft?.skills.filter(({ requirement_type }) => requirement_type === "preferred").map(({ skill }) => skill.slug) ?? []);
-  const [spots, setSpots] = useState(String((draft?.team_capacity ?? 4) - 1));
-  const [commitment, setCommitment] = useState(draft?.commitment || "full");
-  const [availability, setAvailability] = useState(draft?.required_availability ?? "");
-  const [error, setError] = useState("");
+  const [deadline, setDeadline] = useState(post?.expires_at ? localDateTime(new Date(post.expires_at)) : "");
+  const [selectedTracks, setTracks] = useState(post?.interests.map(({ slug }) => slug) ?? []);
+  const [title, setTitle] = useState(post && !(post.event && post.title === generatedTitle(post.event.name)) ? post.title : "");
+  const [description, setDescription] = useState(post?.description ?? "");
+  const [ideas, setIdeas] = useState(post?.project_ideas ?? "");
+  const [selectedRoles, setRoles] = useState(post?.roles.map(({ role }) => role.slug) ?? []);
+  const [requiredSkills, setRequiredSkills] = useState(skillSlugs(post, "required"));
+  const [preferredSkills, setPreferredSkills] = useState(skillSlugs(post, "preferred"));
+  const [spots, setSpots] = useState(String((post?.team_capacity ?? 4) - confirmed));
+  const [commitment, setCommitment] = useState(post?.commitment || "full");
+  const [availability, setAvailability] = useState(post?.required_availability ?? "");
+  const [error, setError] = useState<FormError>();
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [published, setPublished] = useState(false);
   const writing = useRef(false);
   const confirmation = useRef<HTMLDialogElement>(null);
+  const formId = useId();
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const shownStep = useRef(step);
 
   const event = events.find(({ slug }) => slug === eventSlug);
-  const maxDeadline = event ? localDateTime(new Date(event.recruiting_ends_at)) : undefined;
+  const [openedAt] = useState(() => Date.now());
+  const eventName = event?.name ?? (eventSlug && post?.event?.name ? post.event.name : "Hackathon");
+  const publishedAt = live ? post.published_at : undefined;
+  const latestDeadline = event
+    ? new Date(Math.min(Date.parse(event.recruiting_ends_at), (publishedAt ? Date.parse(publishedAt) : openedAt) + maxOpenTime))
+    : undefined;
+  const deadlineHintId = `${formId}-deadline-hint`;
+  const spotsHintId = `${formId}-spots-hint`;
+  const titleHintId = `${formId}-title-hint`;
+
+  const answers = JSON.stringify([
+    eventSlug, location, deadline, title, description, selectedTracks, ideas,
+    selectedRoles, spots, requiredSkills, preferredSkills, commitment, availability,
+  ]);
+  const [savedAnswers, setSavedAnswers] = useState(answers);
+  const unsaved = answers !== savedAnswers;
+
+  // This page stays mounted when hidden, and an open modal would keep blocking the page shown instead.
+  useLayoutEffect(() => {
+    const dialog = confirmation.current;
+    return () => dialog?.close();
+  }, []);
+
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
+
+  useEffect(() => {
+    const moved = shownStep.current !== step;
+    shownStep.current = step;
+    if (error?.field) document.getElementById(`${formId}-${error.field}`)?.focus();
+    else if (moved) stepHeading.current?.focus();
+  }, [error, formId, step]);
 
   function move(next: number) {
-    setError("");
+    setError(undefined);
     setNotice("");
     setStep(next);
   }
 
-  function deadlineError() {
-    if (!event?.is_recruiting) return "Choose a hackathon that is still recruiting.";
-    if (!deadline) return "Choose a recruiting deadline.";
-    const time = new Date(deadline).getTime();
-    const now = Date.now();
-    if (!Number.isFinite(time) || time <= now) return "Choose a deadline in the future.";
-    if (time > Date.parse(event.recruiting_ends_at)) return "Choose a deadline by the hackathon’s recruiting cutoff.";
-    if (time > now + 30 * 24 * 60 * 60 * 1000) return "Recruiting can stay open for up to 30 days.";
-    return "";
+  function fail(problem: FormError) {
+    if (problem.field && fieldSteps[problem.field]) setStep(fieldSteps[problem.field]);
+    setNotice("");
+    setError(problem);
   }
 
-  function teamError() {
-    if (!selectedRoles.length) return "Choose at least one open role.";
-    if (!Number.isInteger(Number(spots)) || Number(spots) < 1 || Number(spots) > 11) {
-      return "Enter between 1 and 11 spots.";
+  function control(name: string, hintId?: string): ControlProps {
+    const invalid = error?.field === name;
+    return {
+      id: `${formId}-${name}`,
+      "aria-invalid": invalid || undefined,
+      "aria-describedby": [invalid && `${formId}-error`, hintId].filter(Boolean).join(" ") || undefined,
+    };
+  }
+
+  function eventError(): FormError | undefined {
+    if (live && eventSlug === (saved?.event?.slug ?? "")) return;
+    if (!eventSlug) return { field: "event", message: "Choose a hackathon first." };
+    if (!event?.is_recruiting) return { field: "event", message: "This hackathon is no longer recruiting. Choose another one." };
+  }
+
+  /** The saved deadline to the second while it is unchanged, because the picker only holds minutes. */
+  function savedDeadline() {
+    return saved?.expires_at && deadline === localDateTime(new Date(saved.expires_at)) ? saved.expires_at : undefined;
+  }
+
+  function spotsError(): FormError | undefined {
+    if (!Number.isInteger(Number(spots)) || Number(spots) < 1 || Number(spots) > maxSpots) {
+      return { field: "team_capacity", message: `Enter between 1 and ${maxSpots} spots.` };
     }
-    return "";
+  }
+
+  function teamError(): FormError | undefined {
+    return selectedRoles.length ? spotsError() : { field: "roles", message: "Choose at least one open role." };
   }
 
   async function save(publish: boolean) {
     if (writing.current || published) return;
-    setError("");
+    setError(undefined);
     setNotice("");
 
-    if (!event) {
-      move(1);
-      setError("Choose a hackathon before saving.");
-      return;
-    }
-    if (publish || deadline) {
-      const problem = deadlineError();
-      if (problem) {
-        move(1);
-        setError(problem);
-        return;
-      }
-    }
-    if (publish && teamError()) {
-      move(3);
-      setError(teamError());
+    const checkDeadline = live ? !savedDeadline() : publish || deadline;
+    const problem = eventError() ?? (checkDeadline ? deadlineError(deadline, event, publishedAt) : undefined)
+      ?? (publish || live ? teamError() : spotsError());
+    if (problem) {
+      fail(problem);
       return;
     }
 
-    const requiredSkills = draft?.skills.filter(({ requirement_type }) => requirement_type === "required") ?? [];
     const payload = {
-      title: draft?.title && eventSlug === draft.event?.slug ? draft.title : `${event.name.slice(0, 96)} Teammates Needed`,
-      opportunity_type: "hackathon",
-      event: eventSlug,
+      title: title.trim() || generatedTitle(eventName),
+      description: description.trim(),
+      opportunity_type: post?.opportunity_type || "hackathon",
+      event: eventSlug || null,
       location_type: location,
-      ...(draft?.event && draft.event.slug !== eventSlug ? { event_availability: [] } : {}),
-      expires_at: deadline ? new Date(deadline).toISOString() : null,
+      ...(saved?.event && saved.event.slug !== eventSlug ? { event_availability: [] } : {}),
+      expires_at: savedDeadline() ?? (deadline ? new Date(deadline).toISOString() : null),
       interests: selectedTracks,
       project_ideas: ideas,
-      roles: selectedRoles.map((role) => ({ role })),
+      roles: selectedRoles.map((role) => ({
+        role, notes: saved?.roles.find((entry) => entry.role.slug === role)?.notes ?? "",
+      })),
       skills: [
-        ...requiredSkills.map(({ skill }) => ({ skill: skill.slug, requirement_type: "required" })),
-        ...selectedSkills.filter((slug) => !requiredSkills.some(({ skill }) => skill.slug === slug))
-          .map((skill) => ({ skill, requirement_type: "preferred" })),
+        ...requiredSkills.map((skill) => ({ skill, requirement_type: "required" })),
+        ...preferredSkills.map((skill) => ({ skill, requirement_type: "preferred" })),
       ],
-      team_capacity: Number.isInteger(Number(spots)) && Number(spots) >= 1 && Number(spots) <= 11
-        ? Number(spots) + 1 : draft?.team_capacity ?? 4,
+      team_capacity: Number(spots) + confirmed,
       commitment,
-      required_availability: commitment === "partial" ? availability : "",
-      draft_step: step,
+      required_availability: commitment === "partial" ? availability
+        : commitment === saved?.commitment ? saved.required_availability : "",
+      ...(live ? {} : { draft_step: step }),
     };
 
     writing.current = true;
     setBusy(true);
     try {
-      if (draftId) {
-        await postsApi<OwnPost>(`opportunities/${draftId}/`, { method: "PATCH", body: JSON.stringify(payload) });
-        if (publish) await postsApi<OwnPost>(`opportunities/${draftId}/publish/`, { method: "POST" });
-      } else {
-        const post = await postsApi<OwnPost>("opportunities/", {
-          method: "POST", body: JSON.stringify({ ...payload, draft: !publish }),
-        });
-        if (!publish) setDraftId(post.id);
-      }
+      const result = saved
+        ? await postsApi<OwnPost>(`opportunities/${saved.id}/`, { method: "PATCH", body: JSON.stringify(payload) })
+        : await postsApi<OwnPost>("opportunities/", { method: "POST", body: JSON.stringify({ ...payload, draft: !publish }) });
+      setSaved(result);
+      if (saved && publish) await postsApi<OwnPost>(`opportunities/${saved.id}/publish/`, { method: "POST" });
+      setSavedAnswers(answers);
       if (publish) {
         setPublished(true);
         confirmation.current?.showModal();
       } else {
-        setNotice("Draft saved. You can resume it from Your posts.");
+        setNotice(live ? "Changes saved." : "Draft saved. You can resume it from Your posts.");
       }
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not save the post.");
+      fail({
+        message: failure instanceof Error ? failure.message : "Could not save the post.",
+        field: failure instanceof PostsApiError ? failure.field : undefined,
+      });
     } finally {
       writing.current = false;
       setBusy(false);
     }
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const problem = step === 1 ? deadlineError() : step === 3 ? teamError() : "";
+  function submit(submission: FormEvent<HTMLFormElement>) {
+    submission.preventDefault();
+    if (live) {
+      void save(false);
+      return;
+    }
+    const problem = step === 1 ? eventError() ?? deadlineError(deadline, event) : step === 3 ? teamError() : undefined;
     if (problem) {
-      setError(problem);
+      fail(problem);
       return;
     }
     if (step === 4) void save(true);
@@ -203,29 +301,34 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
 
   return (
     <div className="grid gap-6 md:grid-cols-[15rem_minmax(0,36rem)]">
-      <ol aria-label="Create post steps" className="grid grid-cols-2 gap-2 md:block md:space-y-3 md:border-r md:border-gray-300 md:pr-4">
+      <ol aria-label={live ? "Edit post steps" : "Create post steps"} className="grid grid-cols-2 gap-2 md:block md:space-y-3 md:border-r md:border-gray-300 md:pr-4">
         {steps.map((label, index) => (
           <li key={label}>
             <button type="button" aria-current={step === index + 1 ? "step" : undefined}
-              disabled={index + 1 >= step || busy || published} onClick={() => move(index + 1)}
+              disabled={(live ? index + 1 === step : index + 1 >= step) || busy || published} onClick={() => move(index + 1)}
               className="flex items-center gap-2 text-left text-sm font-medium">
-              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border ${index + 1 < step ? "border-green-100 bg-green-50 text-green-700" : index + 1 === step ? "border-(--color-scarlet) bg-(--color-scarlet) text-white" : "border-gray-400 bg-white"}`}>
-                {index + 1 < step ? <Check size={17} aria-label="Completed" /> : index + 1}
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border ${!live && index + 1 < step ? "border-green-100 bg-green-50 text-green-700" : index + 1 === step ? "border-(--color-scarlet) bg-(--color-scarlet) text-white" : "border-gray-400 bg-white"}`}>
+                {!live && index + 1 < step ? <Check size={17} aria-label="Completed" /> : index + 1}
               </span>
               {label}
             </button>
           </li>
         ))}
       </ol>
-      <div className="min-w-0">
-        <h2 className="font-bold">Step {step}: {steps[step - 1]}</h2>
+      {published && (
+        <p className="h-fit rounded-lg border border-gray-200 bg-white p-4 text-sm">
+          This post is published. You can find it in <Link href="/posts" className="text-(--color-scarlet) underline">Your posts</Link>.
+        </p>
+      )}
+      <div className="min-w-0" hidden={published}>
+        <h2 ref={stepHeading} tabIndex={-1} className="font-bold focus:outline-none">Step {step}: {steps[step - 1]}</h2>
         <p className="mt-1 text-sm text-gray-600">{descriptions[step - 1]}</p>
         <form onSubmit={submit} className="mt-5">
-          <fieldset className="space-y-4" disabled={busy || published}>
+          <fieldset className="space-y-4" disabled={busy}>
             {step === 1 && (
               <>
                 <Field label="Location">
-                  <select className={field} value={location} onChange={(e) => setLocation(e.target.value)}>
+                  <select {...control("location_type")} className={field} value={location} onChange={(e) => setLocation(e.target.value)}>
                     <option value="in_person">In person</option><option value="virtual">Virtual</option><option value="hybrid">Hybrid</option>
                   </select>
                 </Field>
@@ -239,70 +342,102 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
                   </select>
                 </Field>
                 <Field label="Hackathon / Event">
-                  <select className={field} required value={eventSlug} onChange={(e) => {
+                  <select {...control("event")} className={field} required={!live || !!post.event} value={eventSlug} onChange={(e) => {
                     setEventSlug(e.target.value); setDeadline("");
                   }}>
-                    <option value="">Select an event</option>
+                    <option value="">{live && !post.event ? "No event" : "Select an event"}</option>
                     {events.filter((item) => item.slug === eventSlug || (item.is_recruiting && (!eventStatus || item.status === eventStatus))).map((item) => (
                       <option key={item.slug} value={item.slug}>{item.name}</option>
                     ))}
-                    {draft?.event && eventSlug === draft.event.slug && !event && <option value={eventSlug}>{draft.event.name} (unavailable)</option>}
+                    {post?.event && eventSlug === post.event.slug && !event && <option value={eventSlug}>{post.event.name}{live ? "" : " (unavailable)"}</option>}
                   </select>
                 </Field>
+                {eventClosed && eventSlug === post?.event?.slug && (
+                  <p className="text-sm text-amber-800">{post.event.name} is no longer recruiting. Choose another hackathon to keep using this draft.</p>
+                )}
+                {!!saved?.event_availability.length && saved.event && eventSlug !== saved.event.slug && (
+                  <p className="text-sm text-amber-800">The event days set on this post are for {saved.event.name}, so they’ll be removed.</p>
+                )}
                 {events.every((item) => !item.is_recruiting) && <p className="text-sm text-gray-600">There are no hackathons recruiting right now.</p>}
                 <Field label="Recruiting deadline (your local time)">
-                  <input type="datetime-local" className={field} value={deadline} max={maxDeadline} required
+                  <input {...control("expires_at", latestDeadline && deadlineHintId)} type="datetime-local" className={field} value={deadline} required
+                    min={localDateTime(new Date(openedAt))} max={latestDeadline && localDateTime(latestDeadline)}
                     onChange={(e) => setDeadline(e.target.value)} />
                 </Field>
+                {latestDeadline && (
+                  <p id={deadlineHintId} className="text-xs text-gray-600">
+                    {deadlineFormat.format(latestDeadline)} at the latest: posts stay open for up to 30 days and close by the hackathon’s recruiting cutoff.
+                  </p>
+                )}
               </>
             )}
             {step === 2 && (
               <>
-                <CatalogPicker label="Interested tracks / Sponsor tracks" options={tracks} selected={selectedTracks} onChange={setTracks} />
+                <Field label="Post title (optional)">
+                  <input {...control("title", titleHintId)} type="text" className={field} maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />
+                </Field>
+                <p id={titleHintId} className="text-xs text-gray-600">
+                  Leave empty to use “{generatedTitle(eventName)}”.
+                </p>
+                <Field label="Short description (optional)">
+                  <textarea {...control("description")} className={field} rows={3} maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)} />
+                </Field>
+                <CatalogPicker label="Interested tracks / Sponsor tracks" control={control("interests")} options={tracks} selected={selectedTracks} onChange={setTracks} />
                 <Field label="Project ideas (optional)">
-                  <textarea className={field} rows={5} maxLength={2000} value={ideas} onChange={(e) => setIdeas(e.target.value)} />
+                  <textarea {...control("project_ideas")} className={field} rows={5} maxLength={2000} value={ideas} onChange={(e) => setIdeas(e.target.value)} />
                 </Field>
               </>
             )}
             {step === 3 && (
               <>
-                <CatalogPicker label="Open roles" options={roles} selected={selectedRoles} onChange={setRoles} />
+                <CatalogPicker label="Open roles" control={control("roles")} options={roles} selected={selectedRoles} onChange={setRoles} />
                 <Field label="Spots remaining">
-                  <input type="number" className={field} min={1} max={11} required value={spots} onChange={(e) => setSpots(e.target.value)} />
+                  <input {...control("team_capacity", confirmed > 1 ? spotsHintId : undefined)} type="number" className={field} min={1} max={maxSpots} required value={spots} onChange={(e) => setSpots(e.target.value)} />
                 </Field>
-                <CatalogPicker label="Preferred skills" options={skills} selected={selectedSkills} onChange={setSkills} />
+                {confirmed > 1 && <p id={spotsHintId} className="text-xs text-gray-600">On top of the {confirmed} people already on your team, including you.</p>}
+                <CatalogPicker label="Required skills (optional)" control={control("required_skills", `${formId}-required_skills-hint`)}
+                  hint="Students missing any of these won’t be suggested to you. If a skill is only nice to have, add it as preferred."
+                  options={skills.filter(({ slug }) => !preferredSkills.includes(slug))} selected={requiredSkills} onChange={setRequiredSkills} />
+                <CatalogPicker label="Preferred skills" control={control("skills")}
+                  options={skills.filter(({ slug }) => !requiredSkills.includes(slug))} selected={preferredSkills} onChange={setPreferredSkills} />
               </>
             )}
             {step === 4 && (
               <>
                 <Field label="Required commitment">
-                  <select className={field} value={commitment} onChange={(e) => setCommitment(e.target.value)}>
+                  <select {...control("commitment")} className={field} value={commitment} onChange={(e) => setCommitment(e.target.value)}>
                     <option value="full">Full commitment</option><option value="partial">Partial availability</option>
                   </select>
                 </Field>
                 {commitment === "partial" && (
                   <Field label="Availability details (optional)">
-                    <textarea className={field} rows={3} maxLength={300} value={availability} onChange={(e) => setAvailability(e.target.value)} />
+                    <textarea {...control("required_availability")} className={field} rows={3} maxLength={300} value={availability} onChange={(e) => setAvailability(e.target.value)} />
                   </Field>
                 )}
               </>
             )}
           </fieldset>
-          {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
-          {notice && <p role="status" className="mt-3 text-sm text-green-700">{notice}</p>}
+          {error && <p id={`${formId}-error`} role="alert" className="mt-3 text-sm text-red-700">{error.message}</p>}
+          {notice && <p role="status" className="mt-3 text-sm text-green-700">{notice}{live && <> <Link href={`/posts/${post.id}`} className="underline">Back to managing this post</Link></>}</p>}
           <div className="mt-5 grid grid-cols-2 gap-2">
-            <button type="button" className={secondary} disabled={busy || published} onClick={() => void save(false)}>Save draft</button>
-            <button type="submit" className={primary} disabled={busy || published}>{published ? "Posted" : busy ? "Saving…" : step === 4 ? "Post" : "Next"}</button>
+            {live ? <button type="button" className={secondary} disabled={busy || step === 4} onClick={() => move(step + 1)}>Next</button>
+              : <button type="button" className={secondary} disabled={busy} onClick={() => void save(false)}>Save draft</button>}
+            <button type="submit" className={primary} disabled={busy}>{busy ? "Saving…" : live ? "Save changes" : step === 4 ? "Post" : "Next"}</button>
           </div>
         </form>
       </div>
       <dialog ref={confirmation} aria-labelledby="published-heading"
-        className="m-auto w-[calc(100%_-_2rem)] max-w-sm rounded-xl border border-gray-200 bg-white p-6 text-center shadow-xl backdrop:bg-black/60"
-        onCancel={(event) => event.preventDefault()}>
+        className="m-auto w-[calc(100%_-_2rem)] max-w-sm rounded-xl border border-gray-200 bg-white p-6 text-center shadow-xl backdrop:bg-black/60">
         <CircleCheck className="mx-auto mb-3 text-green-700" size={30} aria-hidden="true" />
         <h2 id="published-heading" className="font-bold">Your opportunity is posted!</h2>
-        <Link href="/posts" onNavigate={() => confirmation.current?.close()}
-          className={`mt-4 inline-block ${primary}`}>Back to your posts</Link>
+        <div className="mt-4 grid gap-2">
+          {saved && (
+            <Link href={`/posts/${saved.id}`} onNavigate={() => confirmation.current?.close()}
+              className={`block ${primary}`}>Find teammates to invite</Link>
+          )}
+          <Link href="/posts" onNavigate={() => confirmation.current?.close()}
+            className={`block ${secondary}`}>Back to your posts</Link>
+        </div>
       </dialog>
     </div>
   );
