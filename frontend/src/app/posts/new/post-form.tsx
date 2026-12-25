@@ -151,7 +151,9 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
       expires_at: deadline ? new Date(deadline).toISOString() : null,
       interests: selectedTracks,
       project_ideas: ideas,
-      roles: selectedRoles.map((role) => ({ role })),
+      roles: selectedRoles.map((role) => ({
+        role, notes: draft?.roles.find((entry) => entry.role.slug === role)?.notes ?? "",
+      })),
       skills: [
         ...requiredSkills.map(({ skill }) => ({ skill: skill.slug, requirement_type: "required" })),
         ...selectedSkills.filter((slug) => !requiredSkills.some(({ skill }) => skill.slug === slug))
@@ -160,7 +162,7 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
       team_capacity: Number.isInteger(Number(spots)) && Number(spots) >= 1 && Number(spots) <= 11
         ? Number(spots) + 1 : draft?.team_capacity ?? 4,
       commitment,
-      required_availability: commitment === "partial" ? availability : "",
+      required_availability: commitment === "partial" || commitment === draft?.commitment ? availability : "",
       draft_step: step,
     };
 

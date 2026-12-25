@@ -17,7 +17,7 @@ export type OwnPost = {
   expires_at: string | null;
   interests: CatalogEntry[];
   project_ideas: string;
-  roles: { role: CatalogEntry }[];
+  roles: { role: CatalogEntry; notes: string }[];
   skills: { skill: CatalogEntry; requirement_type: string }[];
   team_capacity: number;
   commitment: string;
