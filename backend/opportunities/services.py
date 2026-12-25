@@ -8,6 +8,17 @@ from core.exceptions import Conflict
 from opportunities.models import Opportunity
 
 
+def lock_opportunity(pk):
+    """The post as it is now, unchanged by others until the current transaction ends.
+
+    Take this lock before a request's own, so two actions never wait on each other.
+    """
+    try:
+        return Opportunity.objects.select_for_update().get(pk=pk)
+    except Opportunity.DoesNotExist as error:
+        raise Conflict("This post is no longer available.") from error
+
+
 def expire_pending_requests(requests):
     now = timezone.now()
     return requests.filter(status=ConnectionRequest.Status.PENDING).update(
@@ -23,12 +34,30 @@ def close_opportunity(opportunity, reason, *, actor=None):
     review until the deadline. For any other reason (team filled, expired,
     moderation) pending requests expire. Accepted connections are kept.
     """
+    opportunity = lock_opportunity(opportunity.pk)
+    if opportunity.status != Opportunity.Status.OPEN and reason != Opportunity.CloseReason.FILLED:
+        raise Conflict("This opportunity is already closed.")
     opportunity.close(reason)
-    if reason != opportunity.CloseReason.OWNER_CLOSED:
+    if reason != Opportunity.CloseReason.OWNER_CLOSED:
         expire_pending_requests(opportunity.connection_requests.all())
     FunnelEvent.record(
         FunnelEvent.Type.OPPORTUNITY_CLOSED, user=actor, opportunity=opportunity, reason=reason
     )
+    return opportunity
+
+
+@transaction.atomic
+def reopen_opportunity(opportunity):
+    """Resume recruiting on a post its owner closed early, before the deadline."""
+    opportunity = lock_opportunity(opportunity.pk)
+    if not (
+        opportunity.status == Opportunity.Status.CLOSED
+        and opportunity.close_reason == Opportunity.CloseReason.OWNER_CLOSED
+    ):
+        raise Conflict("Only posts you closed early can be reopened.")
+    if opportunity.expires_at <= timezone.now():
+        raise Conflict("The recruiting deadline has passed.")
+    opportunity.reopen()
     return opportunity
 
 
@@ -55,10 +84,7 @@ def publish_problems(opportunity):
 @transaction.atomic
 def publish_opportunity(opportunity, *, actor):
     """Open a complete draft to requests. Raises ValidationError listing what's missing."""
-    try:
-        opportunity = Opportunity.objects.select_for_update().get(pk=opportunity.pk)
-    except Opportunity.DoesNotExist as error:
-        raise Conflict("This draft is no longer available.") from error
+    opportunity = lock_opportunity(opportunity.pk)
     if opportunity.status != Opportunity.Status.DRAFT:
         raise Conflict("Only drafts can be published.")
 
@@ -79,13 +105,9 @@ def delete_opportunity(opportunity, *, draft_only=False):
     Other requests (accepted connections and history) are kept; they keep
     the post title they were made for.
     """
-    if draft_only:
-        try:
-            opportunity = Opportunity.objects.select_for_update().get(pk=opportunity.pk)
-        except Opportunity.DoesNotExist as error:
-            raise Conflict("This draft is no longer available.") from error
-        if opportunity.status != Opportunity.Status.DRAFT:
-            raise Conflict("This post is no longer a draft.")
+    opportunity = lock_opportunity(opportunity.pk)
+    if draft_only and opportunity.status != Opportunity.Status.DRAFT:
+        raise Conflict("This post is no longer a draft.")
 
     requests = opportunity.connection_requests.all()
     requests.filter(status=ConnectionRequest.Status.PENDING).delete()

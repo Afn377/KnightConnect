@@ -5,6 +5,7 @@ from django.utils import timezone
 
 from accounts.models import LoginCode, User
 from connections.models import ConnectionRequest
+from core.exceptions import Conflict
 from opportunities.models import Opportunity
 from opportunities.services import close_opportunity, expire_pending_requests
 
@@ -15,7 +16,10 @@ def expire_opportunities():
     due = Opportunity.objects.filter(status=Opportunity.Status.OPEN, expires_at__lte=timezone.now())
     count = 0
     for opportunity in due:
-        close_opportunity(opportunity, Opportunity.CloseReason.EXPIRED)
+        try:
+            close_opportunity(opportunity, Opportunity.CloseReason.EXPIRED)
+        except Conflict:  # closed or deleted since the list was read
+            continue
         count += 1
     # Posts the owner closed early keep pending requests reviewable only until the deadline.
     expire_pending_requests(

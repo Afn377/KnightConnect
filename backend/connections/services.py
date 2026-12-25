@@ -5,7 +5,7 @@ from django.utils import timezone
 from analytics.models import FunnelEvent
 from core.exceptions import Conflict
 from opportunities.models import Opportunity
-from opportunities.services import close_opportunity
+from opportunities.services import close_opportunity, lock_opportunity
 
 from .emails import send_connection_accepted_emails, send_new_request_email
 from .models import ConnectionFeedback, ConnectionRequest
@@ -30,7 +30,7 @@ def send_request(*, opportunity, sender, recipient, kind, opportunity_role=None,
     """Create a pending request after rechecking the opportunity under its row lock."""
     try:
         with transaction.atomic():
-            opportunity = Opportunity.objects.select_for_update().get(pk=opportunity.pk)
+            opportunity = lock_opportunity(opportunity.pk)
             if not opportunity.is_active:
                 raise Conflict("This opportunity is no longer accepting requests.")
             if opportunity.is_full:
@@ -44,18 +44,25 @@ def send_request(*, opportunity, sender, recipient, kind, opportunity_role=None,
                 recipient=recipient,
                 message=message,
             )
+            FunnelEvent.record(
+                FunnelEvent.Type.REQUEST_SENT,
+                user=sender,
+                opportunity=opportunity,
+                connection_request=request,
+                kind=kind,
+            )
     except IntegrityError:
         raise Conflict("There is already a pending request between you for this opportunity.")
 
-    FunnelEvent.record(
-        FunnelEvent.Type.REQUEST_SENT,
-        user=sender,
-        opportunity=opportunity,
-        connection_request=request,
-        kind=kind,
-    )
     send_new_request_email(request)
     return request
+
+
+def _lock_request(connection_request):
+    try:
+        return ConnectionRequest.objects.select_for_update().get(pk=connection_request.pk)
+    except ConnectionRequest.DoesNotExist as error:
+        raise Conflict("This request is no longer available.") from error
 
 
 def accept_request(connection_request, *, actor):
@@ -64,8 +71,8 @@ def accept_request(connection_request, *, actor):
     Both participants are emailed each other's contact details afterwards.
     """
     with transaction.atomic():
-        opportunity = Opportunity.objects.select_for_update().get(pk=connection_request.opportunity_id)
-        connection_request = ConnectionRequest.objects.select_for_update().get(pk=connection_request.pk)
+        opportunity = lock_opportunity(connection_request.opportunity_id)
+        connection_request = _lock_request(connection_request)
 
         if connection_request.status != ConnectionRequest.Status.PENDING:
             raise Conflict("Only pending requests can be accepted.")
@@ -93,7 +100,9 @@ def accept_request(connection_request, *, actor):
 
 def _resolve_pending(connection_request, *, status, event_type, actor):
     with transaction.atomic():
-        connection_request = ConnectionRequest.objects.select_for_update().get(pk=connection_request.pk)
+        if connection_request.opportunity_id is not None:
+            lock_opportunity(connection_request.opportunity_id)
+        connection_request = _lock_request(connection_request)
         if connection_request.status != ConnectionRequest.Status.PENDING:
             raise Conflict("Only pending requests can be changed.")
         connection_request.status = status
