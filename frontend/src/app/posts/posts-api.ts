@@ -40,9 +40,15 @@ export async function postsApi<T>(path: string, options: RequestInit = {}): Prom
     if (options.body) headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(`${API_URL}/api/${path}`, {
-    ...options, headers, credentials: "include", cache: "no-store",
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/api/${path}`, {
+      ...options, headers, credentials: "include", cache: "no-store",
+    });
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    throw new PostsApiError("Could not reach KnightConnect. Check your connection and try again.", 0);
+  }
   const body = await response.json().catch(() => null);
   if (!response.ok) {
     const values = body && typeof body === "object" ? Object.values(body).flat() : [];

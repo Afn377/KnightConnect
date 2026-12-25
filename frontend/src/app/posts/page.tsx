@@ -2,7 +2,7 @@
 
 import { Plus } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { Navbar } from "@/components/navbar";
 import { postsApi, PostsApiError, type OwnPost } from "./posts-api";
 
@@ -121,6 +121,9 @@ export default function PostsPage() {
     }
   }
 
+  // This page stays mounted when hidden, so an old message would still be here on the next visit.
+  useLayoutEffect(() => () => setActionFeedback(undefined), []);
+
   useEffect(() => {
     const controller = new AbortController();
     const query = new URLSearchParams({ type: "hackathon", page: String(page) });
@@ -131,6 +134,11 @@ export default function PostsPage() {
       })
       .catch((error) => {
         if (controller.signal.aborted) return;
+        // The API answers 404 when posts were removed and this page no longer exists.
+        if (error instanceof PostsApiError && error.status === 404 && page > 1) {
+          setPage(page - 1);
+          return;
+        }
         setResult({
           key,
           error: error instanceof Error ? error.message : "Could not load your posts.",
@@ -174,7 +182,7 @@ export default function PostsPage() {
             <div role="alert" className="rounded-lg border border-gray-200 bg-white p-4 text-sm">
               <p>{current.signedOut ? "Sign in to view your posts." : current.error}</p>
               {current.signedOut
-                ? <Link href="/login" className="mt-2 inline-block underline">Sign in</Link>
+                ? <Link href={`/login?next=${encodeURIComponent("/posts")}`} className="mt-2 inline-block underline">Sign in</Link>
                 : <button type="button" className="mt-2 underline" onClick={() => setRetry((value) => value + 1)}>Try again</button>}
             </div>
           )}

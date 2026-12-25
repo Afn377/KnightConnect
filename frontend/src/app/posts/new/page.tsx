@@ -64,7 +64,7 @@ function PostLoader({ draftId }: { draftId: string | null }) {
   return (
     <div role="alert" className="rounded-lg border border-gray-200 bg-white p-4 text-sm">
       <p>{result.signedOut ? "Sign in to create a post." : result.error}</p>
-      {result.signedOut ? <Link href="/login" className="mt-2 inline-block underline">Sign in</Link> : (
+      {result.signedOut ? <Link href={`/login?next=${encodeURIComponent(draftId ? `/posts/new?draft=${encodeURIComponent(draftId)}` : "/posts/new")}`} className="mt-2 inline-block underline">Sign in</Link> : (
         <button type="button" className="mt-2 underline" onClick={() => {
           setResult(undefined);
           setRetry((value) => value + 1);
