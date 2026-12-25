@@ -11,7 +11,7 @@ import {
   type EventOption,
   type SavedAvailability,
 } from "@/components/event-availability-editor";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -414,6 +414,7 @@ export default function ProfilePage() {
   });
 
   const [loading, setLoading] = useState(true);
+  const [retry, setRetry] = useState(0);
   const [pageError, setPageError] = useState("");
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -441,65 +442,63 @@ export default function ProfilePage() {
 
   const [newContacts, setNewContacts] = useState<NewContact[]>([]);
 
-  const loadProfile = useCallback(async () => {
-    setLoading(true);
-    setPageError("");
-
-    try {
-      const me = await apiRequest<Profile>("/api/me/");
-      setProfile(me);
-
-      const [
-        skillsResult,
-        rolesResult,
-        interestsResult,
-        eventsResult,
-        contactsResult,
-      ] = await Promise.allSettled([
-        apiRequest<CatalogResponse>("/api/skills/"),
-        apiRequest<CatalogResponse>("/api/roles/"),
-        apiRequest<CatalogResponse>("/api/interests/"),
-        apiRequest<CatalogResponse<EventOption>>("/api/events/"),
-        apiRequest<ContactMethod[]>("/api/me/contact-methods/"),
-      ]);
-
-      setCatalog({
-        skills:
-          skillsResult.status === "fulfilled"
-            ? catalogItems(skillsResult.value)
-            : [],
-        roles:
-          rolesResult.status === "fulfilled"
-            ? catalogItems(rolesResult.value)
-            : [],
-        interests:
-          interestsResult.status === "fulfilled"
-            ? catalogItems(interestsResult.value)
-            : [],
-        events:
-          eventsResult.status === "fulfilled"
-            ? catalogItems(eventsResult.value)
-            : [],
-      });
-
-      setContacts(
-        contactsResult.status === "fulfilled" &&
-          Array.isArray(contactsResult.value)
-          ? contactsResult.value
-          : [],
-      );
-    } catch (error) {
-      setPageError(
-        error instanceof Error ? error.message : "Could not load profile.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
+    async function loadProfile() {
+      try {
+        const me = await apiRequest<Profile>("/api/me/");
+        setPageError("");
+        setProfile(me);
+
+        const [
+          skillsResult,
+          rolesResult,
+          interestsResult,
+          eventsResult,
+          contactsResult,
+        ] = await Promise.allSettled([
+          apiRequest<CatalogResponse>("/api/skills/"),
+          apiRequest<CatalogResponse>("/api/roles/"),
+          apiRequest<CatalogResponse>("/api/interests/"),
+          apiRequest<CatalogResponse<EventOption>>("/api/events/"),
+          apiRequest<ContactMethod[]>("/api/me/contact-methods/"),
+        ]);
+
+        setCatalog({
+          skills:
+            skillsResult.status === "fulfilled"
+              ? catalogItems(skillsResult.value)
+              : [],
+          roles:
+            rolesResult.status === "fulfilled"
+              ? catalogItems(rolesResult.value)
+              : [],
+          interests:
+            interestsResult.status === "fulfilled"
+              ? catalogItems(interestsResult.value)
+              : [],
+          events:
+            eventsResult.status === "fulfilled"
+              ? catalogItems(eventsResult.value)
+              : [],
+        });
+
+        setContacts(
+          contactsResult.status === "fulfilled" &&
+            Array.isArray(contactsResult.value)
+            ? contactsResult.value
+            : [],
+        );
+      } catch (error) {
+        setPageError(
+          error instanceof Error ? error.message : "Could not load profile.",
+        );
+      } finally {
+        setLoading(false);
+      }
+    }
+
     void loadProfile();
-  }, [loadProfile]);
+  }, [retry]);
 
   function openProfileEditor() {
     if (!profile) return;
@@ -791,7 +790,11 @@ export default function ProfilePage() {
         {!loading && !profile && (
           <button
             type="button"
-            onClick={() => void loadProfile()}
+            onClick={() => {
+              setLoading(true);
+              setPageError("");
+              setRetry((value) => value + 1);
+            }}
             className="rounded-md bg-[#CC0033] px-5 py-2 text-white"
           >
             Try Again
@@ -1075,7 +1078,7 @@ export default function ProfilePage() {
           error={saveError}
         >
           <p className="text-sm text-gray-500">
-            Select the skills, roles, tracks, and hackathons you're interested
+            Select the skills, roles, tracks, and hackathons you’re interested
             in.
           </p>
 
