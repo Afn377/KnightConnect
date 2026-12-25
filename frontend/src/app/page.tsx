@@ -18,12 +18,12 @@ export default function Home() {
             Built for Rutgers Students
           </div>
 
-          <h2 className="text-4xl font-bold tracking-tight sm:text-5xl">
+          <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
             Welcome to{" "}
             <span className="text-[#CC0033]">
               KnightConnect
             </span>
-          </h2>
+          </h1>
 
           <p className="mx-auto mt-5 max-w-xl text-base leading-7 text-gray-600">
             Find hackathon teammates, discover exciting
@@ -44,40 +44,40 @@ export default function Home() {
         {/* Feature Cards */}
         <section className="grid gap-5 pb-16 md:grid-cols-3">
           <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-            <div className="mb-3 text-2xl">💻</div>
-            <h3 className="text-lg font-bold">
+            <div aria-hidden="true" className="mb-3 text-2xl">💻</div>
+            <h2 className="text-lg font-bold">
               Find Teammates
-            </h3>
-            <p className="mt-2 text-sm text-gray-500">
+            </h2>
+            <p className="mt-2 text-sm text-gray-600">
               Connect with Rutgers students who have
               complementary skills.
             </p>
           </div>
 
           <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-            <div className="mb-3 text-2xl">🚀</div>
-            <h3 className="text-lg font-bold">
+            <div aria-hidden="true" className="mb-3 text-2xl">🚀</div>
+            <h2 className="text-lg font-bold">
               Explore Opportunities
-            </h3>
-            <p className="mt-2 text-sm text-gray-500">
+            </h2>
+            <p className="mt-2 text-sm text-gray-600">
               Discover hackathon teams
               you can join.
             </p>
           </div>
 
           <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
-            <div className="mb-3 text-2xl">🤝</div>
-            <h3 className="text-lg font-bold">
+            <div aria-hidden="true" className="mb-3 text-2xl">🤝</div>
+            <h2 className="text-lg font-bold">
               Build Connections
-            </h3>
-            <p className="mt-2 text-sm text-gray-500">
+            </h2>
+            <p className="mt-2 text-sm text-gray-600">
               Meet collaborators and start building
               something together.
             </p>
           </div>
         </section>
 
-        <footer className="border-t border-gray-200 pt-5 text-center text-xs text-gray-400">
+        <footer className="border-t border-gray-200 pt-5 text-center text-xs text-gray-600">
           KnightConnect · Connecting Rutgers Students
         </footer>
       </div>
