@@ -32,6 +32,7 @@ class ProductionSettingsTests(SimpleTestCase):
         defaults = {
             "DJANGO_SETTINGS_MODULE": "config.settings", "DJANGO_DEBUG": "false", "DJANGO_SECRET_KEY": SECRET_KEY,
             "DJANGO_ALLOWED_HOSTS": "testserver", "DATABASE_URL": "sqlite://:memory:",
+            "EMAIL_BACKEND": "django.core.mail.backends.smtp.EmailBackend",
         }
         return subprocess.run(
             [sys.executable, *args], cwd=settings.BASE_DIR, env={**base, **defaults, **env}, capture_output=True, text=True
@@ -58,6 +59,24 @@ class ProductionSettingsTests(SimpleTestCase):
                 result = self.run_python("manage.py", "check", DJANGO_SECRET_KEY=key)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("DJANGO_SECRET_KEY", result.stderr)
+
+    def test_refuses_to_print_sign_in_codes_to_the_log(self):
+        result = self.run_python("manage.py", "check", EMAIL_BACKEND="")
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("EMAIL_BACKEND", result.stderr)
+
+    def test_vercel_addresses_are_allowed_and_used_in_emails(self):
+        values = self.settings(
+            "ALLOWED_HOSTS", "FRONTEND_URL",
+            DJANGO_ALLOWED_HOSTS="knights.example.com",
+            VERCEL_PROJECT_PRODUCTION_URL="knightconnect.vercel.app", VERCEL_URL="knightconnect-abc123.vercel.app",
+        )
+
+        self.assertEqual(values, {
+            "ALLOWED_HOSTS": ["knights.example.com", "knightconnect.vercel.app", "knightconnect-abc123.vercel.app"],
+            "FRONTEND_URL": "https://knightconnect.vercel.app",
+        })
 
     def test_plain_http_is_redirected_except_for_the_health_check(self):
         status, headers = self.visit("/api/me/")

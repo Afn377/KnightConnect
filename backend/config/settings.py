@@ -40,6 +40,13 @@ if not DEBUG and SECRET_KEY in {"dev-only-insecure-secret-key", "change-me"}:
     raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set to a private value when DEBUG is off.")
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+# Vercel names every address of a deployment, so previews work without listing them.
+VERCEL_HOSTS = [
+    os.environ[name]
+    for name in ("VERCEL_PROJECT_PRODUCTION_URL", "VERCEL_BRANCH_URL", "VERCEL_URL")
+    if os.environ.get(name)
+]
+ALLOWED_HOSTS += VERCEL_HOSTS
 
 
 # Application definition
@@ -173,7 +180,8 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
-AVATAR_MAX_UPLOAD_BYTES = int(os.environ.get("AVATAR_MAX_UPLOAD_BYTES", str(5 * 1024 * 1024)))
+# Vercel refuses request bodies over 4.5 MB before they reach Django.
+AVATAR_MAX_UPLOAD_BYTES = int(os.environ.get("AVATAR_MAX_UPLOAD_BYTES", str(4 * 1024 * 1024)))
 
 if os.environ.get("R2_BUCKET"):
     _default_storage = {
@@ -261,10 +269,12 @@ REST_FRAMEWORK = {
     "PAGE_SIZE": 20,
     "NUM_PROXIES": TRUSTED_PROXY_COUNT,
     "DEFAULT_THROTTLE_RATES": {
-        # Login code requests, per client (user or IP) and per target email.
-        "login_code": os.environ.get("THROTTLE_LOGIN_CODE", "20/hour"),
+        # Login code requests, per client (user or IP) and per target email. Students on
+        # campus Wi-Fi can share one address, so the per-client limits leave room for a
+        # crowd; the per-email limit and the attempts per code are what stop guessing.
+        "login_code": os.environ.get("THROTTLE_LOGIN_CODE", "200/hour"),
         "login_code_email": os.environ.get("THROTTLE_LOGIN_CODE_EMAIL", "5/hour"),
-        "login_verify": os.environ.get("THROTTLE_LOGIN_VERIFY", "30/hour"),
+        "login_verify": os.environ.get("THROTTLE_LOGIN_VERIFY", "300/hour"),
         "admin_login": os.environ.get("THROTTLE_ADMIN_LOGIN", "10/hour"),
         "opportunity_create": os.environ.get("THROTTLE_OPPORTUNITY_CREATE", "30/day"),
         "report": os.environ.get("THROTTLE_REPORT", "10/day"),
@@ -276,12 +286,15 @@ REST_FRAMEWORK = {
 
 
 # Email
-# No provider has been chosen yet, so emails (including one-time login codes)
-# are printed to the console unless EMAIL_BACKEND is overridden.
+# Locally, emails (including one-time login codes) are printed to the console. A
+# deployment must choose a backend, or students would wait for codes that only
+# reach the server's log.
 
-EMAIL_BACKEND = os.environ.get(
-    "EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend"
-)
+EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND")
+if not EMAIL_BACKEND:
+    if not DEBUG:
+        raise ImproperlyConfigured("EMAIL_BACKEND must be set when DEBUG is off.")
+    EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "localhost")
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "25"))
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
@@ -312,7 +325,9 @@ LOGGING = {
 # KnightConnect
 
 # Where students open the app, for links in emails.
-FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:3000")
+FRONTEND_URL = os.environ.get("FRONTEND_URL") or (
+    f"https://{VERCEL_HOSTS[0]}" if VERCEL_HOSTS else "http://localhost:3000"
+)
 
 ALLOWED_EMAIL_DOMAINS = env_list(
     "ALLOWED_EMAIL_DOMAINS", "rutgers.edu,scarletmail.rutgers.edu"

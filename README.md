@@ -88,32 +88,25 @@ Rate limits are counted in a database table on PostgreSQL and in memory on
 SQLite (`CACHE_BACKEND` overrides this). `migrate` creates the table, so run it
 before deploying.
 
-### Production settings
+### Deployment
 
-Set `DJANGO_DEBUG=false` and at least these; `backend/.env.example` describes the
-optional ones.
-
-| Variable | Value |
-| --- | --- |
-| `DJANGO_SECRET_KEY` | A private random value; the example value is refused |
-| `DJANGO_ALLOWED_HOSTS` | The API's host name |
-| `CORS_ALLOWED_ORIGINS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `FRONTEND_URL` | The frontend's address, used to allow its requests and for links in emails |
-| `DATABASE_URL` | Neon's pooled connection string |
-| `EMAIL_BACKEND`, `EMAIL_HOST`, ... | A mail provider; without one, sign-in codes are only printed to the log |
-| `CRON_SECRET`, `R2_*` | See Scheduled jobs and Local setup |
-| `TRUSTED_PROXY_COUNT` | Proxies in front of the API that set `X-Forwarded-For` (1 on Vercel by default, otherwise 0) |
-
-HTTP requests are redirected to HTTPS except `/api/health/`, so the proxy must
-send `X-Forwarded-Proto` (Vercel does). The frontend and API must share a site,
-e.g. `app.example.com` and `api.example.com`: browsers don't send the session
-cookie between two `*.vercel.app` addresses.
-`python manage.py check --deploy` should report no issues.
+[docs/deployment.md](docs/deployment.md) has the steps for putting the app on Vercel and
+Neon, the production settings, and how to undo a bad deploy.
 
 ### Tests
 
 ```bash
 cd backend
 DJANGO_DEBUG=true DATABASE_URL=sqlite:///db.sqlite3 python manage.py test
+```
+
+The browser tests build the frontend and drive it against a throwaway copy of the API:
+
+```bash
+cd frontend
+npx playwright install chromium   # once
+npm run build
+E2E_PYTHON=../backend/.venv/bin/python npm run test:e2e
 ```
 
 GitHub Actions runs the suite (and a missing-migration check) on every
@@ -129,7 +122,7 @@ period need a periodic job. Either:
 - run `python manage.py expire_opportunities` from any scheduler to handle
   expiry alone.
 
-Running it hourly is enough for the pilot.
+Once a day is enough: posts stop taking requests at their deadline whether or not it has run.
 
 ### API
 
