@@ -140,7 +140,7 @@ conflicts, 429 when rate limited, and 503 when a sign-in code could not be email
 | GET | `/events/` | Active events that haven't ended, with location and status (`status`) |
 | GET, POST | `/opportunities/` | Browse with a `match` and `my_request` (your latest request on it) for each card (`q`, `event`, `role`, `skill`, `interest`, `type`, `commitment`, `location`, `status`, `sort=best_match\|newest`), or post (`draft: true` saves a draft) |
 | GET | `/opportunities/mine/` | Own posts with tab counts (`status=active\|closed\|expired\|draft`) |
-| GET, PATCH, DELETE | `/opportunities/{id}/` | View; as the owner, edit or delete |
+| GET, PATCH, DELETE | `/opportunities/{id}/` | View; as the owner, edit or delete. Setting `team_capacity` to the size of the confirmed team closes the post as filled |
 | POST | `/opportunities/{id}/publish/` | Publish a draft |
 | POST | `/opportunities/{id}/close/`, `/reopen/` | Close recruiting early (pending requests stay reviewable) or reopen before the deadline |
 | GET | `/opportunities/{id}/team/` | Confirmed team, for the owner and members |

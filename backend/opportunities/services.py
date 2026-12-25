@@ -57,6 +57,8 @@ def reopen_opportunity(opportunity):
         raise Conflict("Only posts you closed early can be reopened.")
     if opportunity.expires_at <= timezone.now():
         raise Conflict("The recruiting deadline has passed.")
+    if opportunity.is_full:
+        raise Conflict("This team is already full.")
     opportunity.reopen()
     return opportunity
 

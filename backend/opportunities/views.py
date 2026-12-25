@@ -131,7 +131,14 @@ class OpportunityDetailView(generics.RetrieveUpdateAPIView):
             raise PermissionDenied("Only the owner can edit this opportunity.")
         if opportunity.status != Opportunity.Status.DRAFT and not opportunity.is_active:
             raise Conflict("Closed or expired opportunities can't be edited.")
-        return super().update(request, *args, **kwargs)
+        serializer = self.get_serializer(opportunity, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        opportunity = serializer.save()
+        # Shrinking the team to the people already on it is the same as filling the last spot.
+        if opportunity.is_active and opportunity.is_full:
+            close_opportunity(opportunity, Opportunity.CloseReason.FILLED, actor=request.user)
+        opportunity = with_details(Opportunity.objects.filter(pk=opportunity.pk)).get()
+        return Response(self.get_serializer(opportunity).data)
 
     def delete(self, request, *args, **kwargs):
         opportunity = self.get_object()

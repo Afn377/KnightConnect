@@ -441,6 +441,19 @@ class OpportunityUpdateTests(OpportunityFixtures, APITestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn("team_capacity", response.json())
 
+    def test_shrinking_capacity_to_the_confirmed_team_closes_the_post_as_filled(self):
+        self.accept_for(self.backend_role)
+        pending = ConnectionRequest.objects.create(
+            opportunity=self.opportunity, kind="join", sender=make_user(), recipient=self.owner
+        )
+
+        body = self.patch({"team_capacity": 2}).json()
+
+        self.assertEqual((body["status"], body["close_reason"]), ("closed", "filled"))
+        self.assertEqual((body["spots_remaining"], body["pending_requests"]), (0, 0))
+        pending.refresh_from_db()
+        self.assertEqual(pending.status, "expired")
+
     def test_removing_a_role_keeps_its_members_on_the_team(self):
         accepted = self.accept_for(self.backend_role)
 
@@ -710,6 +723,16 @@ class OpportunityReopenTests(APITestCase):
     def test_cannot_reopen_after_the_recruiting_deadline(self):
         self.opportunity.close(Opportunity.CloseReason.OWNER_CLOSED)
         Opportunity.objects.filter(pk=self.opportunity.pk).update(expires_at=timezone.now() - timedelta(minutes=1))
+
+        self.assertEqual(self.reopen().status_code, 409)
+
+    def test_cannot_reopen_a_full_team(self):
+        self.opportunity.team_capacity = 2
+        self.opportunity.close(Opportunity.CloseReason.OWNER_CLOSED, save=False)
+        self.opportunity.save()
+        ConnectionRequest.objects.create(
+            opportunity=self.opportunity, kind="join", sender=make_user(), recipient=self.owner, status="accepted"
+        )
 
         self.assertEqual(self.reopen().status_code, 409)
 
