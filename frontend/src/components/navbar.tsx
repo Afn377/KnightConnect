@@ -126,16 +126,16 @@ export function Navbar({ login = false, avatarUrl, refreshKey }: {
           <Link
             href="/opportunities"
             aria-current={opportunityActive ? "page" : undefined}
-            className={opportunityActive
+            className={`py-3 ${opportunityActive
               ? "text-(--color-scarlet)"
-              : "text-gray-600 transition hover:text-(--color-scarlet)"}
+              : "text-gray-600 transition hover:text-(--color-scarlet)"}`}
           >
             Opportunity
           </Link>
           <Link
             href="/posts"
             aria-current={postActive ? "page" : undefined}
-            className={postActive ? "text-(--color-scarlet)" : "text-gray-600 transition hover:text-(--color-scarlet)"}
+            className={`py-3 ${postActive ? "text-(--color-scarlet)" : "text-gray-600 transition hover:text-(--color-scarlet)"}`}
           >
             Post
           </Link>
@@ -143,7 +143,7 @@ export function Navbar({ login = false, avatarUrl, refreshKey }: {
           <Link
             href="/requests"
             aria-current={requestsActive ? "page" : undefined}
-            className={`flex items-center gap-1.5 ${
+            className={`flex items-center gap-1.5 py-3 ${
               requestsActive
                 ? "text-(--color-scarlet)"
                 : "text-gray-600 transition hover:text-(--color-scarlet)"
