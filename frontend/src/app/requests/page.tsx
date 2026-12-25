@@ -8,6 +8,7 @@ import { MaybeLink, RequestCard } from "@/components/request-card";
 import { SafetyMenu } from "@/components/safety-menu";
 import { StudentAvatar } from "@/components/student-avatar";
 import { api, ApiError } from "@/lib/api";
+import { studentDetails } from "@/lib/students";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -99,6 +100,9 @@ async function getErrorMessage(response: Response): Promise<string> {
   return `Request failed (${response.status}).`;
 }
 
+// Names that aren't just the API's word with a capital letter.
+const CONTACT_LABELS: Record<string, string> = { github: "GitHub", linkedin: "LinkedIn" };
+
 function studentName(student: Student | null | undefined): string {
   return (
     student?.display_name ||
@@ -163,7 +167,7 @@ function getContacts(
   if (Array.isArray(methods)) {
     return methods
       .map((method) => ({
-        label: readable(
+        label: CONTACT_LABELS[method.kind ?? ""] ?? readable(
           method.label || method.type || method.kind || "Contact"
         ),
         value: String(method.value || method.handle || ""),
@@ -424,10 +428,10 @@ export default function RequestsPage() {
                     name={studentName(student)}
                     avatarUrl={student?.avatar_url}
                     studentHref={studentHref(student)}
-                    studentDetails={[student?.major, student?.year && readable(student.year)].filter(Boolean).join(" · ") || "Rutgers Student"}
+                    studentDetails={studentDetails(student ?? {}) || "Rutgers student"}
                     opportunity={request.opportunity?.title || "Opportunity unavailable"}
                     opportunityHref={request.opportunity?.id ? `/opportunities/${request.opportunity.id}?from=requests` : undefined}
-                    opportunityDetails={role ? `${kind} · ${readable(role)}` : kind}
+                    opportunityDetails={role ? `${kind} · ${role}` : kind}
                     message={request.message || "No message included."}
                     fit={getFitDescriptions(request.fit)}
                     status={request.status}
