@@ -173,6 +173,7 @@ export default function RequestsPage() {
   const noticeText = useRef<HTMLParagraphElement>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [selectedContact, setSelectedContact] = useState<ConnectionRequest | null>(null);
+  const [copied, setCopied] = useState("");
 
   const key = `${activeTab}:${page}:${revision}`;
   const current = result?.key === key ? result : undefined;
@@ -292,6 +293,7 @@ export default function RequestsPage() {
   async function copyText(value: string) {
     try {
       await navigator.clipboard.writeText(value);
+      setCopied(value);
     } catch {
       alert(
         "Could not copy automatically. Please copy the text manually."
@@ -432,7 +434,10 @@ export default function RequestsPage() {
                     onAccept={() => handleAction(request, "accept")}
                     onDecline={() => handleAction(request, "decline")}
                     onWithdraw={() => handleAction(request, "cancel")}
-                    onContact={() => setSelectedContact(request)}
+                    onContact={() => {
+                      setCopied("");
+                      setSelectedContact(request);
+                    }}
                   />
                 );
               })}
@@ -488,6 +493,8 @@ export default function RequestsPage() {
             Contact Details
           </h3>
 
+          <p role="status" className="sr-only">{copied && "Copied."}</p>
+
           {contacts.length > 0 ? (
             <div className="space-y-3">
               {contacts.map((contact, index) => (
@@ -516,13 +523,13 @@ export default function RequestsPage() {
 
                   <button
                     type="button"
-                    aria-label={`Copy ${contact.label}`}
+                    aria-label={`${copied === contact.value ? "Copied" : "Copy"} ${contact.label}`}
                     onClick={() =>
                       void copyText(contact.value)
                     }
                     className="shrink-0 rounded-md bg-(--color-scarlet) px-3 py-2 text-xs font-medium text-white hover:bg-(--color-scarlet-dark)"
                   >
-                    Copy
+                    {copied === contact.value ? "Copied" : "Copy"}
                   </button>
                 </div>
               ))}
