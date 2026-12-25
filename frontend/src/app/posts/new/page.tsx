@@ -3,7 +3,7 @@
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Navbar } from "@/components/navbar";
 import { postsApi, PostsApiError, type CatalogEntry, type EventEntry, type OwnPost } from "../posts-api";
 import { PostForm } from "./post-form";
@@ -26,7 +26,11 @@ function PostLoader({ draftId }: { draftId: string | null }) {
   const [retry, setRetry] = useState(0);
   const [result, setResult] = useState<{ data?: FormData; error?: string; signedOut?: boolean }>();
 
+  const loaded = useRef(false);
+
   useEffect(() => {
+    // Returning to this kept-alive page runs the effect again; loading twice could replace unsaved answers with an error.
+    if (loaded.current) return;
     const controller = new AbortController();
     const options = { signal: controller.signal };
 
@@ -40,7 +44,9 @@ function PostLoader({ draftId }: { draftId: string | null }) {
           draftId ? postsApi<OwnPost>(`opportunities/${encodeURIComponent(draftId)}/`, options) : undefined,
         ]);
         if (draft && (!draft.is_owner || draft.status !== "draft")) throw new Error("This draft is unavailable.");
-        if (!controller.signal.aborted) setResult({ data: { events, tracks, roles, skills, draft } });
+        if (controller.signal.aborted) return;
+        loaded.current = true;
+        setResult({ data: { events, tracks, roles, skills, draft } });
       } catch (error) {
         if (controller.signal.aborted) return;
         setResult({

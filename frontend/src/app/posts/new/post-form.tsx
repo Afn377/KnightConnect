@@ -117,6 +117,19 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
   const latestDeadline = event ? new Date(Math.min(Date.parse(event.recruiting_ends_at), openedAt + maxOpenTime)) : undefined;
   const deadlineHintId = `${formId}-deadline-hint`;
 
+  const answers = JSON.stringify([
+    eventSlug, location, deadline, selectedTracks, ideas, selectedRoles, selectedSkills, spots, commitment, availability,
+  ]);
+  const [savedAnswers, setSavedAnswers] = useState(answers);
+  const unsaved = answers !== savedAnswers;
+
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
+
   useEffect(() => {
     const moved = shownStep.current !== step;
     shownStep.current = step;
@@ -217,6 +230,7 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
         });
         if (!publish) setDraftId(post.id);
       }
+      setSavedAnswers(answers);
       if (publish) {
         setPublished(true);
         confirmation.current?.showModal();
