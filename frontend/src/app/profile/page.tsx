@@ -153,7 +153,7 @@ function Tags({ items }: { items: string[] }) {
   return (
     <div className="flex flex-wrap gap-2">
       {items.length === 0 ? (
-        <span className="text-sm text-gray-400">Not added yet</span>
+        <span className="text-sm text-gray-600">Not added yet</span>
       ) : (
         items.map((item, index) => (
           <span
@@ -948,7 +948,7 @@ export default function ProfilePage() {
           </>
         )}
 
-        <footer className="mt-10 border-t border-gray-200 pt-5 text-center text-xs text-gray-400">
+        <footer className="mt-10 border-t border-gray-200 pt-5 text-center text-xs text-gray-600">
           KnightConnect · Connecting Rutgers Students
         </footer>
       </div>

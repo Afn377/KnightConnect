@@ -154,7 +154,7 @@ export function RequestCard({
           </p>
         )}
         {isHistory ? (
-          <div className="rounded-md bg-gray-100 px-3 py-2 text-center text-sm text-gray-500">
+          <div className="rounded-md bg-gray-100 px-3 py-2 text-center text-sm text-gray-600">
             Request {statusLabel.toLowerCase()}
           </div>
         ) : status === "accepted" ? (
