@@ -2,7 +2,7 @@
 
 import { Check, CircleCheck, X } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { postsApi, PostsApiError, type CatalogEntry, type EventEntry, type OwnPost } from "../posts-api";
 
 const steps = ["Choose a hackathon", "Project Interests", "Teammates Needed", "Availability"];
@@ -122,6 +122,12 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
   ]);
   const [savedAnswers, setSavedAnswers] = useState(answers);
   const unsaved = answers !== savedAnswers;
+
+  // This page stays mounted when hidden, and an open modal would keep blocking the page shown instead.
+  useLayoutEffect(() => {
+    const dialog = confirmation.current;
+    return () => dialog?.close();
+  }, []);
 
   useEffect(() => {
     if (!unsaved) return;
@@ -275,11 +281,16 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
           </li>
         ))}
       </ol>
-      <div className="min-w-0">
+      {published && (
+        <p className="h-fit rounded-lg border border-gray-200 bg-white p-4 text-sm">
+          This post is published. You can find it in <Link href="/posts" className="text-(--color-scarlet) underline">Your posts</Link>.
+        </p>
+      )}
+      <div className="min-w-0" hidden={published}>
         <h2 ref={stepHeading} tabIndex={-1} className="font-bold focus:outline-none">Step {step}: {steps[step - 1]}</h2>
         <p className="mt-1 text-sm text-gray-600">{descriptions[step - 1]}</p>
         <form onSubmit={submit} className="mt-5">
-          <fieldset className="space-y-4" disabled={busy || published}>
+          <fieldset className="space-y-4" disabled={busy}>
             {step === 1 && (
               <>
                 <Field label="Location">
@@ -358,14 +369,13 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
           {error && <p id={`${formId}-error`} role="alert" className="mt-3 text-sm text-red-700">{error.message}</p>}
           {notice && <p role="status" className="mt-3 text-sm text-green-700">{notice}</p>}
           <div className="mt-5 grid grid-cols-2 gap-2">
-            <button type="button" className={secondary} disabled={busy || published} onClick={() => void save(false)}>Save draft</button>
-            <button type="submit" className={primary} disabled={busy || published}>{published ? "Posted" : busy ? "Saving…" : step === 4 ? "Post" : "Next"}</button>
+            <button type="button" className={secondary} disabled={busy} onClick={() => void save(false)}>Save draft</button>
+            <button type="submit" className={primary} disabled={busy}>{busy ? "Saving…" : step === 4 ? "Post" : "Next"}</button>
           </div>
         </form>
       </div>
       <dialog ref={confirmation} aria-labelledby="published-heading"
-        className="m-auto w-[calc(100%_-_2rem)] max-w-sm rounded-xl border border-gray-200 bg-white p-6 text-center shadow-xl backdrop:bg-black/60"
-        onCancel={(event) => event.preventDefault()}>
+        className="m-auto w-[calc(100%_-_2rem)] max-w-sm rounded-xl border border-gray-200 bg-white p-6 text-center shadow-xl backdrop:bg-black/60">
         <CircleCheck className="mx-auto mb-3 text-green-700" size={30} aria-hidden="true" />
         <h2 id="published-heading" className="font-bold">Your opportunity is posted!</h2>
         <Link href="/posts" onNavigate={() => confirmation.current?.close()}
