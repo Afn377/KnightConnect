@@ -1,6 +1,7 @@
 
 "use client";
 
+import { ConnectionFeedback, type Feedback } from "@/components/connection-feedback";
 import { Dialog } from "@/components/dialog";
 import { Navbar } from "@/components/navbar";
 import { MaybeLink, RequestCard } from "@/components/request-card";
@@ -59,6 +60,7 @@ type ConnectionRequest = {
     | ContactMethod[]
     | Record<string, unknown>
     | null;
+  my_feedback: Feedback | null;
   fit: FitFactor[] | null;
   created_at: string;
 };
@@ -277,6 +279,21 @@ export default function RequestsPage() {
     } finally {
       setBusyId(null);
     }
+  }
+
+  function saveFeedback(id: string, feedback: Feedback) {
+    setSelectedContact((request) =>
+      request?.id === id ? { ...request, my_feedback: feedback } : request
+    );
+    setResult((shown) => shown?.data ? {
+      ...shown,
+      data: {
+        ...shown.data,
+        results: shown.data.results.map((request) =>
+          request.id === id ? { ...request, my_feedback: feedback } : request
+        ),
+      },
+    } : shown);
   }
 
   const selectedStudent = selectedContact
@@ -521,6 +538,13 @@ export default function RequestsPage() {
               methods yet.
             </p>
           )}
+
+          <ConnectionFeedback
+            requestId={selectedContact.id}
+            name={studentName(selectedStudent)}
+            feedback={selectedContact.my_feedback}
+            onSaved={(feedback) => saveFeedback(selectedContact.id, feedback)}
+          />
 
           <button
             type="button"
