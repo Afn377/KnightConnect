@@ -127,6 +127,13 @@ class BadInputTests(APITestCase):
                 self.assertGreaterEqual(response.status_code, 200 if method == "patch" else 400, (path, body))
         self.assertEqual(self.failures_seen, [])
 
+    def test_deeply_nested_body(self):
+        for depth in (900, 100_000):
+            with self.subTest(depth=depth):
+                body = '{"title": ' + "[" * depth + "]" * depth + "}"
+                response = self.client.post("/api/opportunities/", body, content_type="application/json")
+                self.assertEqual(response.status_code, 400)
+
     def test_field_values(self):
         for (method, path), names in BODIES.items():
             for name, value in itertools.product(names, FIELD_VALUES):

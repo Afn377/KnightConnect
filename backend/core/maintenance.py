@@ -1,3 +1,4 @@
+import logging
 from datetime import timedelta
 
 from django.db import transaction
@@ -9,6 +10,8 @@ from connections.models import ConnectionRequest
 from core.exceptions import Conflict
 from opportunities.models import Opportunity
 from opportunities.services import close_opportunity, expire_pending_requests
+
+logger = logging.getLogger(__name__)
 
 LOGIN_CODE_RETENTION = timedelta(days=1)
 
@@ -44,7 +47,10 @@ def delete_accounts_past_grace_period():
                 continue
             user.delete()
         if user.avatar:
-            user.avatar.storage.delete(user.avatar.name)
+            try:
+                user.avatar.storage.delete(user.avatar.name)
+            except Exception:
+                logger.exception("Could not remove %s, the picture of a deleted account.", user.avatar.name)
         count += 1
     return count
 

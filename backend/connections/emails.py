@@ -45,7 +45,9 @@ def send_new_request_email(connection_request):
     if connection_request.opportunity_role:
         lines.append(f"Role: {connection_request.opportunity_role.role.name}")
     if connection_request.message:
-        lines.append(f"Their message:\n{connection_request.message}")
+        # Quoted so that nothing in it can pass for the rest of this email.
+        quoted = "\n".join(f"> {line}" for line in connection_request.message.splitlines())
+        lines.append(f"Their message:\n{quoted}")
     lines.append(f"Accept or decline on your Requests page:\n{settings.FRONTEND_URL.rstrip('/')}/requests")
     lines.append("You'll both see each other's contact details once you accept.")
     send_notification(

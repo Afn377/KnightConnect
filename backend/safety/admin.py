@@ -1,6 +1,7 @@
 from django.contrib import admin, messages
 from django.utils import timezone
 
+from core.exceptions import Conflict
 from opportunities.models import Opportunity
 from opportunities.services import close_opportunity
 
@@ -45,19 +46,24 @@ class ReportAdmin(admin.ModelAdmin):
 
     @admin.action(description="Close the reported opportunity and mark the report actioned")
     def close_reported_opportunities(self, request, queryset):
-        closed = skipped = 0
+        closed, skipped = set(), 0
         for report in queryset.select_related("opportunity"):
             opportunity = report.opportunity
-            if opportunity is None or opportunity.status != Opportunity.Status.OPEN:
+            # Several of the reports can be about one post.
+            if opportunity is not None and opportunity.pk not in closed:
+                try:
+                    close_opportunity(opportunity, Opportunity.CloseReason.MODERATION, actor=request.user)
+                    closed.add(opportunity.pk)
+                except Conflict:  # it isn't open any more
+                    pass
+            if opportunity is None or opportunity.pk not in closed:
                 skipped += 1
                 continue
-            close_opportunity(opportunity, Opportunity.CloseReason.MODERATION, actor=request.user)
             report.status = Report.Status.ACTIONED
             report.reviewed_by = request.user
             report.reviewed_at = timezone.now()
             report.save(update_fields=["status", "reviewed_by", "reviewed_at", "updated_at"])
-            closed += 1
-        self.message_user(request, f"Closed {closed} opportunit{'y' if closed == 1 else 'ies'}.")
+        self.message_user(request, f"Closed {len(closed)} opportunit{'y' if len(closed) == 1 else 'ies'}.")
         if skipped:
             self.message_user(
                 request,

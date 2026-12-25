@@ -17,9 +17,13 @@ class JSONParser(DRFJSONParser):
     """Accept only JSON objects made of storable text, which every endpoint expects."""
 
     def parse(self, stream, media_type=None, parser_context=None):
-        data = super().parse(stream, media_type=media_type, parser_context=parser_context)
+        try:
+            data = super().parse(stream, media_type=media_type, parser_context=parser_context)
+            unstorable = _has_unstorable_text(data)
+        except RecursionError:
+            raise ParseError("The request is nested too deeply.")
         if not isinstance(data, dict):
             raise ParseError("Send a JSON object.")
-        if _has_unstorable_text(data):
+        if unstorable:
             raise ParseError("The request contains invalid characters.")
         return data
