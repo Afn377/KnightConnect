@@ -1,7 +1,9 @@
 from datetime import timedelta
 
+from django.core import mail
 from django.utils import timezone
 
+from accounts.models import ContactMethod
 from analytics.models import FunnelEvent
 from catalog.models import Role
 from connections.models import ConnectionRequest
@@ -336,10 +338,6 @@ class AcceptRequestTests(RequestFixtures, APITestCase):
         self.assertEqual(event.connection_request, self.request_)
 
     def test_emails_both_participants_with_each_others_contact_details(self):
-        from django.core import mail
-
-        from accounts.models import ContactMethod
-
         ContactMethod.objects.create(user=self.owner, kind="discord", value="owner#1")
         ContactMethod.objects.create(user=self.student, kind="linkedin", value="linkedin.com/in/student")
         self.login(self.owner)
@@ -356,6 +354,17 @@ class AcceptRequestTests(RequestFixtures, APITestCase):
         self.assertIn("linkedin.com/in/student", to_owner.body)
         self.assertIn("Student", to_owner.body)
         self.assertNotIn("owner#1", to_owner.body)
+
+    def test_email_names_github_and_portfolio_links(self):
+        self.student.contact_methods.create(kind="github", value="github.com/student")
+        self.student.contact_methods.create(kind="portfolio", value="student.dev")
+        self.login(self.owner)
+
+        self.accept()
+
+        to_owner = next(message for message in mail.outbox if message.to == [self.owner.email])
+        self.assertIn("- GitHub: github.com/student", to_owner.body)
+        self.assertIn("- Portfolio: student.dev", to_owner.body)
 
     def test_closes_opportunity_when_the_team_is_full(self):
         self.opportunity.team_capacity = 3

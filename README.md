@@ -126,7 +126,7 @@ conflicts, and 429 when rate limited.
 | GET, PATCH | `/me/` | Own profile, including major, year, interested events and availability for each, and `pending_requests` (how many wait for your answer) |
 | POST, DELETE | `/me/avatar/` | Upload (multipart `image`) or remove the profile picture |
 | DELETE | `/me/` | Schedule account deletion after a 3-day recovery period |
-| GET, POST | `/me/contact-methods/` | List or add contact methods |
+| GET, POST | `/me/contact-methods/` | List or add contact methods (`discord`, `github`, `linkedin`, `portfolio`, `email`, `phone`, `other`; one of each) |
 | PATCH, DELETE | `/me/contact-methods/{id}/` | Edit or remove a contact method |
 | GET | `/users/{id}/` | Another student's public profile |
 | GET, POST | `/skills/`, `/roles/`, `/interests/` | Catalog lists (`search`), or add an entry by name (returns the existing one if it matches) |

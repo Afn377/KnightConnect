@@ -150,7 +150,9 @@ class ContactMethod(TimeStampedModel):
     class Kind(models.TextChoices):
         EMAIL = "email", "Email"
         DISCORD = "discord", "Discord"
+        GITHUB = "github", "GitHub"
         LINKEDIN = "linkedin", "LinkedIn"
+        PORTFOLIO = "portfolio", "Portfolio"
         PHONE = "phone", "Phone"
         OTHER = "other", "Other"
 
