@@ -49,6 +49,14 @@ class ContactMethodCreateTests(APITestCase):
         self.assertEqual(method.user, self.user)
         self.assertEqual(response.json(), {"id": method.id, "kind": "discord", "value": "knight", "is_preferred": False})
 
+    def test_accepts_every_kind_the_profile_page_offers(self):
+        for kind in ("discord", "github", "linkedin", "portfolio", "email"):
+            with self.subTest(kind=kind):
+                self.assertEqual(self.post({"kind": kind, "value": "me@example.com"}).status_code, 201)
+
+    def test_line_breaks_become_spaces(self):
+        self.assertEqual(self.post({"kind": "other", "value": "Signal:\nknight"}).json()["value"], "Signal: knight")
+
     def test_new_preferred_method_replaces_previous_preference(self):
         old = ContactMethod.objects.create(user=self.user, kind="email", value="a@rutgers.edu", is_preferred=True)
 

@@ -1,17 +1,29 @@
 """Shared helpers for building test data and exercising the API."""
 
 import itertools
+import time
+import unittest
 from datetime import timedelta
+from smtplib import SMTPException
+from threading import Thread
 
 from django.conf import settings
 from django.core.cache import cache
-from django.test import override_settings
+from django.core.mail.backends.base import BaseEmailBackend
+from django.db import connection, connections, transaction
+from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
+from rest_framework.test import APIClient
 from rest_framework.test import APITestCase as DRFAPITestCase
 
 from accounts.models import User
 from catalog.models import Event
 from opportunities.models import Opportunity
+
+# Keeps uploaded files in memory: ``@override_settings(STORAGES=MEMORY_STORAGES)``.
+MEMORY_STORAGES = {
+    **settings.STORAGES, "default": {"BACKEND": "django.core.files.storage.InMemoryStorage"}
+}
 
 _sequence = itertools.count(1)
 
@@ -75,3 +87,59 @@ class APITestCase(DRFAPITestCase):
     def login(self, user):
         self.client.force_login(user)
         return user
+
+
+class BrokenEmailBackend(BaseEmailBackend):
+    """A mail provider that is down."""
+
+    def send_messages(self, email_messages):
+        raise SMTPException("The mail provider is down.")
+
+
+@unittest.skipUnless(connection.vendor == "postgresql", "PostgreSQL row locks are required for this test")
+class RaceTestCase(TransactionTestCase):
+    """Runs one action while another has made its changes but not committed them yet."""
+
+    def setUp(self):
+        super().setUp()
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def client_for(self, user):
+        client = APIClient(raise_request_exception=False)
+        client.force_login(user)
+        return client
+
+    def race(self, first, second):
+        """Start ``second`` before ``first`` commits, and return the result of ``second``."""
+        results = []
+
+        def run_second():
+            try:
+                results.append(second())
+            except Exception as error:  # surfaced in the main test thread below
+                results.append(error)
+            finally:
+                connections.close_all()
+
+        thread = Thread(target=run_second)
+        with transaction.atomic():
+            first()
+            thread.start()
+            self._wait_until_blocked_or_done(thread)
+        thread.join(timeout=30)
+        self.assertFalse(thread.is_alive(), "The second action did not finish")
+        if isinstance(results[0], Exception):
+            raise results[0]
+        return results[0]
+
+    def _wait_until_blocked_or_done(self, thread):
+        deadline = time.monotonic() + 10
+        while thread.is_alive() and time.monotonic() < deadline:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid)))"
+                )
+                if cursor.fetchone()[0]:
+                    return
+            time.sleep(0.01)

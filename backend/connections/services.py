@@ -2,12 +2,14 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from accounts.models import User
 from analytics.models import FunnelEvent
 from core.exceptions import Conflict
+from core.locks import lock_pair
 from opportunities.models import Opportunity
-from opportunities.services import close_opportunity
+from opportunities.services import close_opportunity, lock_opportunity
 
-from .emails import send_connection_accepted_emails
+from .emails import send_connection_accepted_emails, send_new_request_email
 from .models import ConnectionFeedback, ConnectionRequest
 
 
@@ -26,15 +28,26 @@ def _check_request_conflicts(*, opportunity, sender, recipient, kind):
         raise Conflict("This student is already on the team.")
 
 
+def _check_available(viewer, other):
+    """Refuse when either student blocked the other, or the other's account is disabled or being deleted.
+
+    Holds the pair's lock so that a block can't slip in before the request is saved.
+    """
+    lock_pair(viewer, other)
+    if not User.objects.visible_to(viewer).filter(pk=other.pk).exists():
+        raise Conflict("This student is no longer available.")
+
+
 def send_request(*, opportunity, sender, recipient, kind, opportunity_role=None, message=""):
     """Create a pending request after rechecking the opportunity under its row lock."""
     try:
         with transaction.atomic():
-            opportunity = Opportunity.objects.select_for_update().get(pk=opportunity.pk)
+            opportunity = lock_opportunity(opportunity.pk)
             if not opportunity.is_active:
                 raise Conflict("This opportunity is no longer accepting requests.")
             if opportunity.is_full:
                 raise Conflict("This team is already full.")
+            _check_available(sender, recipient)
             _check_request_conflicts(opportunity=opportunity, sender=sender, recipient=recipient, kind=kind)
             request = ConnectionRequest.objects.create(
                 opportunity=opportunity,
@@ -44,17 +57,25 @@ def send_request(*, opportunity, sender, recipient, kind, opportunity_role=None,
                 recipient=recipient,
                 message=message,
             )
+            FunnelEvent.record(
+                FunnelEvent.Type.REQUEST_SENT,
+                user=sender,
+                opportunity=opportunity,
+                connection_request=request,
+                kind=kind,
+            )
     except IntegrityError:
         raise Conflict("There is already a pending request between you for this opportunity.")
 
-    FunnelEvent.record(
-        FunnelEvent.Type.REQUEST_SENT,
-        user=sender,
-        opportunity=opportunity,
-        connection_request=request,
-        kind=kind,
-    )
+    send_new_request_email(request)
     return request
+
+
+def _lock_request(connection_request):
+    try:
+        return ConnectionRequest.objects.select_for_update().get(pk=connection_request.pk)
+    except ConnectionRequest.DoesNotExist as error:
+        raise Conflict("This request is no longer available.") from error
 
 
 def accept_request(connection_request, *, actor):
@@ -63,8 +84,9 @@ def accept_request(connection_request, *, actor):
     Both participants are emailed each other's contact details afterwards.
     """
     with transaction.atomic():
-        opportunity = Opportunity.objects.select_for_update().get(pk=connection_request.opportunity_id)
-        connection_request = ConnectionRequest.objects.select_for_update().get(pk=connection_request.pk)
+        opportunity = lock_opportunity(connection_request.opportunity_id)
+        _check_available(connection_request.recipient, connection_request.sender)
+        connection_request = _lock_request(connection_request)
 
         if connection_request.status != ConnectionRequest.Status.PENDING:
             raise Conflict("Only pending requests can be accepted.")
@@ -92,9 +114,13 @@ def accept_request(connection_request, *, actor):
 
 def _resolve_pending(connection_request, *, status, event_type, actor):
     with transaction.atomic():
-        connection_request = ConnectionRequest.objects.select_for_update().get(pk=connection_request.pk)
+        if connection_request.opportunity_id is not None:
+            lock_opportunity(connection_request.opportunity_id)
+        connection_request = _lock_request(connection_request)
         if connection_request.status != ConnectionRequest.Status.PENDING:
             raise Conflict("Only pending requests can be changed.")
+        if connection_request.current_status == ConnectionRequest.Status.EXPIRED:
+            raise Conflict("This request has expired.")
         connection_request.status = status
         connection_request.responded_at = timezone.now()
         connection_request.save(update_fields=["status", "responded_at", "updated_at"])

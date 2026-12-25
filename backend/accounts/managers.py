@@ -1,5 +1,6 @@
 from django.contrib.auth.base_user import BaseUserManager
-from django.db import models
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, models, transaction
 
 
 class UserQuerySet(models.QuerySet):
@@ -43,6 +44,20 @@ class UserManager(BaseUserManager.from_queryset(UserQuerySet)):
         user.full_clean(exclude=["password"])
         user.save(using=self._db)
         return user
+
+    def get_or_create_verified(self, email):
+        """The account for an address someone proved is theirs, as (user, created).
+
+        Two first sign-ins at the same moment share one account.
+        """
+        user = self.filter(email=email).first()
+        if user is not None:
+            return user, False
+        try:
+            with transaction.atomic():
+                return self.create_user(email), True
+        except (IntegrityError, ValidationError):
+            return self.get(email=email), False
 
     def create_superuser(self, email, password=None, **extra_fields):
         extra_fields.setdefault("is_staff", True)

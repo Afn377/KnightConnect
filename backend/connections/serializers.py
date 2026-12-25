@@ -11,6 +11,8 @@ from .models import ConnectionFeedback, ConnectionRequest
 
 
 class RequestOpportunitySerializer(serializers.ModelSerializer):
+    status = serializers.CharField(source="current_status")
+
     class Meta:
         model = Opportunity
         fields = ["id", "title", "status"]
@@ -23,6 +25,7 @@ class ConnectionRequestSerializer(serializers.ModelSerializer):
     request has been accepted.
     """
 
+    status = serializers.CharField(source="current_status", read_only=True)
     opportunity = serializers.SerializerMethodField()
     role = CatalogSlugField(source="opportunity_role.role", read_only=True, default=None)
     sender = OwnerSerializer(read_only=True)

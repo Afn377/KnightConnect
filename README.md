@@ -84,6 +84,31 @@ Use the pooled `DATABASE_URL` for Django runtime traffic and the direct
 `DATABASE_URL_UNPOOLED` as `DATABASE_URL` when running migrations. From the repo
 root, `npm run build` builds the Next.js frontend.
 
+Rate limits are counted in a database table on PostgreSQL and in memory on
+SQLite (`CACHE_BACKEND` overrides this). `migrate` creates the table, so run it
+before deploying.
+
+### Production settings
+
+Set `DJANGO_DEBUG=false` and at least these; `backend/.env.example` describes the
+optional ones.
+
+| Variable | Value |
+| --- | --- |
+| `DJANGO_SECRET_KEY` | A private random value; the example value is refused |
+| `DJANGO_ALLOWED_HOSTS` | The API's host name |
+| `CORS_ALLOWED_ORIGINS`, `DJANGO_CSRF_TRUSTED_ORIGINS`, `FRONTEND_URL` | The frontend's address, used to allow its requests and for links in emails |
+| `DATABASE_URL` | Neon's pooled connection string |
+| `EMAIL_BACKEND`, `EMAIL_HOST`, ... | A mail provider; without one, sign-in codes are only printed to the log |
+| `CRON_SECRET`, `R2_*` | See Scheduled jobs and Local setup |
+| `TRUSTED_PROXY_COUNT` | Proxies in front of the API that set `X-Forwarded-For` (1 on Vercel by default, otherwise 0) |
+
+HTTP requests are redirected to HTTPS except `/api/health/`, so the proxy must
+send `X-Forwarded-Proto` (Vercel does). The frontend and API must share a site,
+e.g. `app.example.com` and `api.example.com`: browsers don't send the session
+cookie between two `*.vercel.app` addresses.
+`python manage.py check --deploy` should report no issues.
+
 ### Tests
 
 ```bash
@@ -114,7 +139,7 @@ as the `X-CSRFToken` header on every `POST`, `PATCH`, and `DELETE`. Endpoints
 require a signed-in user unless noted. Errors use DRF's format
 (`{"detail": ...}` or `{"field": ["message"]}`), with 401 when signed out,
 403 when not allowed, 404 for anything hidden from the user, 409 for state
-conflicts, and 429 when rate limited.
+conflicts, 429 when rate limited, and 503 when a sign-in code could not be emailed.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -123,23 +148,23 @@ conflicts, and 429 when rate limited.
 | POST | `/auth/request-code/` | Email a 6-digit sign-in code to a Rutgers address (public) |
 | POST | `/auth/verify-code/` | Sign in with the code; creates the account or restores one pending deletion (public) |
 | POST | `/auth/logout/` | Sign out |
-| GET, PATCH | `/me/` | Own profile, including major, year, interested events and availability for each |
+| GET, PATCH | `/me/` | Own profile, including major, year, interested events and availability for each, and `pending_requests` (how many wait for your answer) |
 | POST, DELETE | `/me/avatar/` | Upload (multipart `image`) or remove the profile picture |
 | DELETE | `/me/` | Schedule account deletion after a 3-day recovery period |
-| GET, POST | `/me/contact-methods/` | List or add contact methods |
+| GET, POST | `/me/contact-methods/` | List or add contact methods (`discord`, `github`, `linkedin`, `portfolio`, `email`, `phone`, `other`; one of each) |
 | PATCH, DELETE | `/me/contact-methods/{id}/` | Edit or remove a contact method |
 | GET | `/users/{id}/` | Another student's public profile |
 | GET, POST | `/skills/`, `/roles/`, `/interests/` | Catalog lists (`search`), or add an entry by name (returns the existing one if it matches) |
 | GET | `/events/` | Active events that haven't ended, with location and status (`status`) |
-| GET, POST | `/opportunities/` | Browse with a `match` for each card (`q`, `event`, `role`, `skill`, `interest`, `type`, `commitment`, `location`, `status`, `sort=best_match\|newest`), or post (`draft: true` saves a draft) |
+| GET, POST | `/opportunities/` | Browse with a `match` and `my_request` (your latest request on it) for each card (`q`, `event`, `role`, `skill`, `interest`, `type`, `commitment`, `location`, `status`, `sort=best_match\|newest`), or post (`draft: true` saves a draft) |
 | GET | `/opportunities/mine/` | Own posts with tab counts (`status=active\|closed\|expired\|draft`) |
-| GET, PATCH, DELETE | `/opportunities/{id}/` | View; as the owner, edit or delete |
+| GET, PATCH, DELETE | `/opportunities/{id}/` | View; as the owner, edit or delete. Setting `team_capacity` to the size of the confirmed team closes the post as filled |
 | POST | `/opportunities/{id}/publish/` | Publish a draft |
 | POST | `/opportunities/{id}/close/`, `/reopen/` | Close recruiting early (pending requests stay reviewable) or reopen before the deadline |
 | GET | `/opportunities/{id}/team/` | Confirmed team, for the owner and members |
 | GET | `/opportunities/{id}/matches/` | Ranked candidates for the owner |
 | GET | `/recommendations/` | Ranked opportunities for the signed-in student |
-| GET, POST | `/requests/` | List with tab counts (`box`, `status` comma-separated, `opportunity`) or send a join request or invite |
+| GET, POST | `/requests/` | List with tab counts (`box`, `status` comma-separated, `opportunity`) or send a join request or invite, which emails the recipient |
 | GET | `/requests/{id}/` | View a request; includes contact details once accepted |
 | POST | `/requests/{id}/accept/`, `/decline/`, `/cancel/` | Respond to or withdraw a request |
 | POST | `/requests/{id}/feedback/` | Rate whether an accepted connection helped |

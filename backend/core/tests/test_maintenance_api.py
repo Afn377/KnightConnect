@@ -1,12 +1,13 @@
 from datetime import timedelta
 
+from django.core.files.base import ContentFile
 from django.test import override_settings
 from django.utils import timezone
 
 from accounts.models import LoginCode, User
 from analytics.models import FunnelEvent
 from connections.models import ConnectionRequest
-from core.testing import APITestCase, make_opportunity, make_user
+from core.testing import MEMORY_STORAGES, APITestCase, make_opportunity, make_user
 from opportunities.models import Opportunity
 
 SECRET = "test-cron-secret"
@@ -51,6 +52,17 @@ class MaintenanceTests(APITestCase):
         self.assertTrue(User.objects.filter(pk=waiting.pk).exists())
         self.assertFalse(Opportunity.objects.filter(owner_id=due.pk).exists())
         self.assertIsNone(FunnelEvent.objects.get(event_type="opportunity_viewed").user)
+
+    def test_deleting_an_account_removes_its_picture(self):
+        with override_settings(STORAGES=MEMORY_STORAGES):
+            due = make_user(deletion_scheduled_for=timezone.now() - timedelta(minutes=1))
+            due.avatar.save("me.jpg", ContentFile(b"picture"))
+            storage, name = due.avatar.storage, due.avatar.name
+            self.assertTrue(storage.exists(name))
+
+            self.run_job()
+
+            self.assertFalse(storage.exists(name))
 
     def test_purges_old_login_codes(self):
         LoginCode.objects.create(email="old@rutgers.edu", code_hash="x", expires_at=timezone.now() - timedelta(days=2))

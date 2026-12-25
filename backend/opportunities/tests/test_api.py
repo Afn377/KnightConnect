@@ -1,10 +1,13 @@
 from datetime import timedelta
 
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from catalog.models import Interest, Role, Skill
 from connections.models import ConnectionRequest
-from core.testing import APITestCase, make_event, make_opportunity, make_user
+from core.testing import APITestCase, make_event, make_opportunity, make_user, throttle_rates
 from opportunities.models import Opportunity, OpportunityRole, OpportunitySkill
 from safety.models import Block
 
@@ -73,6 +76,30 @@ class OpportunityBrowseTests(OpportunityFixtures, APITestCase):
         self.assertFalse(item["is_owner"])
         self.assertIn("expires_at", item)
         self.assertIn("created_at", item)
+
+    def test_shows_when_a_post_was_published(self):
+        published_at = timezone.now() - timedelta(days=1)
+        make_opportunity(published_at=published_at)
+
+        for sort in ("newest", "best_match"):
+            with self.subTest(sort=sort):
+                item = self.browse(sort=sort)["results"][0]
+                self.assertEqual(parse_datetime(item["published_at"]), published_at)
+
+    def test_query_count_does_not_grow_with_the_page(self):
+        def queries(sort):
+            with CaptureQueriesContext(connection) as captured:
+                self.browse(sort=sort)
+            return len(captured)
+
+        make_opportunity()
+        self.browse()  # records last_seen_at
+        for sort in ("newest", "best_match"):
+            with self.subTest(sort=sort):
+                before = queries(sort)
+                for _ in range(3):
+                    make_opportunity()
+                self.assertEqual(queries(sort), before)
 
     def test_excludes_inactive_and_hidden_opportunities(self):
         make_opportunity(title="Visible")
@@ -216,6 +243,13 @@ class OpportunityCreateTests(OpportunityFixtures, APITestCase):
         self.assertEqual(len(body["roles"]), 2)
         self.assertEqual((body["team_capacity"], body["confirmed"], body["spots_remaining"]), (3, 1, 2))
 
+    def test_line_breaks_in_the_title_become_spaces(self):
+        response = self.post(title="HackRU\nteam  needed", description="Line one\nLine two")
+
+        self.assertEqual(response.status_code, 201, response.json())
+        self.assertEqual(response.json()["title"], "HackRU team needed")
+        self.assertEqual(response.json()["description"], "Line one\nLine two")
+
     def test_records_funnel_event(self):
         from analytics.models import FunnelEvent
 
@@ -225,6 +259,14 @@ class OpportunityCreateTests(OpportunityFixtures, APITestCase):
         self.assertEqual(event.event_type, "opportunity_created")
         self.assertEqual(event.user, self.owner)
         self.assertEqual(event.opportunity, Opportunity.objects.get())
+
+    @throttle_rates(opportunity_create="2/day")
+    def test_new_posts_and_drafts_are_rate_limited(self):
+        self.assertEqual(self.post().status_code, 201)
+        self.assertEqual(self.post(draft=True).status_code, 201)
+
+        self.assertEqual(self.post().status_code, 429)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
 
     def test_event_is_optional(self):
         response = self.post(event=None, opportunity_type="personal_project")
@@ -406,6 +448,19 @@ class OpportunityUpdateTests(OpportunityFixtures, APITestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertIn("team_capacity", response.json())
+
+    def test_shrinking_capacity_to_the_confirmed_team_closes_the_post_as_filled(self):
+        self.accept_for(self.backend_role)
+        pending = ConnectionRequest.objects.create(
+            opportunity=self.opportunity, kind="join", sender=make_user(), recipient=self.owner
+        )
+
+        body = self.patch({"team_capacity": 2}).json()
+
+        self.assertEqual((body["status"], body["close_reason"]), ("closed", "filled"))
+        self.assertEqual((body["spots_remaining"], body["pending_requests"]), (0, 0))
+        pending.refresh_from_db()
+        self.assertEqual(pending.status, "expired")
 
     def test_removing_a_role_keeps_its_members_on_the_team(self):
         accepted = self.accept_for(self.backend_role)
@@ -676,6 +731,16 @@ class OpportunityReopenTests(APITestCase):
     def test_cannot_reopen_after_the_recruiting_deadline(self):
         self.opportunity.close(Opportunity.CloseReason.OWNER_CLOSED)
         Opportunity.objects.filter(pk=self.opportunity.pk).update(expires_at=timezone.now() - timedelta(minutes=1))
+
+        self.assertEqual(self.reopen().status_code, 409)
+
+    def test_cannot_reopen_a_full_team(self):
+        self.opportunity.team_capacity = 2
+        self.opportunity.close(Opportunity.CloseReason.OWNER_CLOSED, save=False)
+        self.opportunity.save()
+        ConnectionRequest.objects.create(
+            opportunity=self.opportunity, kind="join", sender=make_user(), recipient=self.owner, status="accepted"
+        )
 
         self.assertEqual(self.reopen().status_code, 409)
 

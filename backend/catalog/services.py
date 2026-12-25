@@ -1,6 +1,8 @@
 from django.db import transaction
 from django.utils.text import slugify
 
+from core.locks import lock_name
+
 
 def unique_slug(model, name):
     base = slugify(name)[:60]
@@ -17,6 +19,7 @@ def get_or_create_entry(model, name):
 
     Returns (entry, created).
     """
+    lock_name(f"catalog:{model.__name__}")
     existing = model.objects.filter(name__iexact=name).first()
     if existing is not None:
         return existing, False

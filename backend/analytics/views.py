@@ -1,10 +1,10 @@
-from django.utils.dateparse import parse_date
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core.dates import parse_date
 from core.throttles import ScopedRateThrottle
 
 from .pilot import pilot_metrics
@@ -37,7 +37,7 @@ class FunnelReportView(APIView):
         raw = self.request.query_params.get(name)
         if not raw:
             return None
-        value = parse_date(raw) if len(raw) == 10 else None
+        value = parse_date(raw)
         if value is None:
             raise ValidationError({name: ["Use the YYYY-MM-DD format."]})
         return value

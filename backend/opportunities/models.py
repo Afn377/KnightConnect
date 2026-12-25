@@ -172,12 +172,17 @@ class Opportunity(UUIDModel, TimeStampedModel):
             )
 
     @property
+    def is_past_deadline(self):
+        return self.expires_at is not None and self.expires_at <= timezone.now()
+
+    @property
     def is_active(self):
-        return (
-            self.status == self.Status.OPEN
-            and self.expires_at is not None
-            and self.expires_at > timezone.now()
-        )
+        return self.status == self.Status.OPEN and self.expires_at is not None and not self.is_past_deadline
+
+    @property
+    def current_status(self):
+        """The status shown to students: expired from the deadline on, before the periodic job marks it."""
+        return self.Status.EXPIRED if self.status == self.Status.OPEN and self.is_past_deadline else self.status
 
     def accepted_members(self):
         return self.connection_requests.filter(status="accepted").count()

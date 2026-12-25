@@ -1,10 +1,12 @@
 from datetime import timedelta
 
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
 from accounts.models import LoginCode, User
 from connections.models import ConnectionRequest
+from core.exceptions import Conflict
 from opportunities.models import Opportunity
 from opportunities.services import close_opportunity, expire_pending_requests
 
@@ -15,7 +17,10 @@ def expire_opportunities():
     due = Opportunity.objects.filter(status=Opportunity.Status.OPEN, expires_at__lte=timezone.now())
     count = 0
     for opportunity in due:
-        close_opportunity(opportunity, Opportunity.CloseReason.EXPIRED)
+        try:
+            close_opportunity(opportunity, Opportunity.CloseReason.EXPIRED)
+        except Conflict:  # closed or deleted since the list was read
+            continue
         count += 1
     # Posts the owner closed early keep pending requests reviewable only until the deadline.
     expire_pending_requests(
@@ -30,9 +35,17 @@ def delete_accounts_past_grace_period():
     Funnel events and reports they filed survive anonymized (SET_NULL).
     """
     due = User.objects.filter(deletion_scheduled_for__lte=timezone.now())
-    count = due.count()
-    for user in due:
-        user.delete()
+    count = 0
+    for pk in due.values_list("pk", flat=True):
+        with transaction.atomic():
+            # Signing in restores an account, so check again before deleting it.
+            user = due.select_for_update().filter(pk=pk).first()
+            if user is None:
+                continue
+            user.delete()
+        if user.avatar:
+            user.avatar.storage.delete(user.avatar.name)
+        count += 1
     return count
 
 

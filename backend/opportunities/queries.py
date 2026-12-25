@@ -48,7 +48,7 @@ def with_match_fields(queryset, viewer):
         "event__recruiting_ends_at", "event__is_active", "title", "description", "project_ideas",
         "required_availability", "location_type", "opportunity_type", "availability",
         "event_availability", "commitment", "status", "close_reason", "team_capacity",
-        "expires_at", "draft_step", "created_at",
+        "expires_at", "draft_step", "published_at", "created_at",
     ).annotate(
         accepted_requests=FilteredRelation(
             "connection_requests", condition=Q(connection_requests__status="accepted")
@@ -101,6 +101,21 @@ def viewable_by(user):
         .filter(Q(owner=user) | is_active | is_participant)
         .distinct()
     )
+
+
+def attach_my_requests(opportunities, viewer):
+    """Attach ``my_request``, the viewer's most recent request on each post they don't own."""
+    involving_viewer = ConnectionRequest.objects.filter(Q(sender=viewer) | Q(recipient=viewer))
+    latest = {
+        request.opportunity_id: request
+        for request in involving_viewer.filter(opportunity__in=opportunities).order_by("created_at")
+    }
+    for opportunity in opportunities:
+        my_request = None if opportunity.owner_id == viewer.pk else latest.get(opportunity.pk)
+        if my_request is not None:
+            my_request.opportunity = opportunity
+        opportunity.my_request = my_request
+    return opportunities
 
 
 def effective_status_filter(status):

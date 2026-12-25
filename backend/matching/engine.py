@@ -303,7 +303,7 @@ def rank_candidates(opportunity, *, limit=None):
                 distinct=True,
             )
         ).filter(required_skill_count=len(required_skill_ids))
-    candidates = _profile_prefetches(candidate_queryset)
+    candidates = _profile_prefetches(candidate_queryset).prefetch_related("event_interests__event")
 
     matches = []
     for candidate in candidates.order_by("created_at", "id"):

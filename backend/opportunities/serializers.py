@@ -10,6 +10,8 @@ from accounts.models import User
 from accounts.serializers import avatar_url
 from catalog.models import Event, Interest, Role, Skill
 from catalog.serializers import CatalogSlugField
+from core.serializers import ListEntrySerializer
+from core.text import single_line
 from core.windows import normalize_windows
 from connections.models import ConnectionRequest
 
@@ -29,7 +31,7 @@ class OwnerSerializer(serializers.ModelSerializer):
         return avatar_url(self, user)
 
 
-class OpportunityRoleSerializer(serializers.ModelSerializer):
+class OpportunityRoleSerializer(ListEntrySerializer):
     role = CatalogSlugField(queryset=Role.objects.all())
 
     class Meta:
@@ -37,7 +39,7 @@ class OpportunityRoleSerializer(serializers.ModelSerializer):
         fields = ["role", "notes"]
 
 
-class OpportunitySkillSerializer(serializers.ModelSerializer):
+class OpportunitySkillSerializer(ListEntrySerializer):
     skill = CatalogSlugField(queryset=Skill.objects.all())
 
     class Meta:
@@ -51,11 +53,14 @@ class OpportunitySerializer(serializers.ModelSerializer):
     interests = CatalogSlugField(many=True, queryset=Interest.objects.all(), required=False)
     roles = OpportunityRoleSerializer(many=True)
     skills = OpportunitySkillSerializer(source="opportunity_skills", many=True, required=False)
+    status = serializers.CharField(source="current_status", read_only=True)
+    close_reason = serializers.SerializerMethodField()
     is_owner = serializers.SerializerMethodField()
     pending_requests = serializers.SerializerMethodField()
     confirmed = serializers.SerializerMethodField()
     spots_remaining = serializers.SerializerMethodField()
     match = serializers.SerializerMethodField()
+    my_request = serializers.SerializerMethodField()
     draft = serializers.BooleanField(
         write_only=True, required=False, help_text="On create, save as a private draft."
     )
@@ -83,6 +88,7 @@ class OpportunitySerializer(serializers.ModelSerializer):
             "roles",
             "skills",
             "match",
+            "my_request",
             "status",
             "close_reason",
             "team_capacity",
@@ -92,9 +98,10 @@ class OpportunitySerializer(serializers.ModelSerializer):
             "expires_at",
             "draft_step",
             "draft",
+            "published_at",
             "created_at",
         ]
-        read_only_fields = ["id", "owner", "status", "close_reason", "created_at"]
+        read_only_fields = ["id", "owner", "published_at", "created_at"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -120,10 +127,17 @@ class OpportunitySerializer(serializers.ModelSerializer):
             return getattr(obj, attribute)
         return obj.connection_requests.filter(status=status).count() if obj.pk else 0
 
+    def get_close_reason(self, obj):
+        if obj.current_status == Opportunity.Status.EXPIRED:
+            return Opportunity.CloseReason.EXPIRED
+        return obj.close_reason
+
     def get_pending_requests(self, obj):
         """Pending requests on the post; only its owner sees this."""
         if not self.get_is_owner(obj):
             return None
+        if obj.is_past_deadline:
+            return 0
         return self._count(obj, "pending_count", "pending")
 
     def get_confirmed(self, obj):
@@ -134,12 +148,28 @@ class OpportunitySerializer(serializers.ModelSerializer):
         """How well the post fits the viewer and why, when calculated."""
         return getattr(obj, "match", None)
 
+    def get_my_request(self, obj):
+        """The viewer's most recent request on the post, on browse results and the detail page."""
+        my_request = getattr(obj, "my_request", None)
+        if my_request is None:
+            return None
+        outgoing = my_request.sender_id == self.context["request"].user.id
+        return {
+            "id": str(my_request.id),
+            "status": my_request.current_status,
+            "kind": my_request.kind,
+            "direction": "outgoing" if outgoing else "incoming",
+        }
+
     def get_spots_remaining(self, obj):
         return max(0, obj.team_capacity - self.get_confirmed(obj))
 
     def get_is_owner(self, obj):
         request = self.context.get("request")
         return bool(request and obj.owner_id == request.user.id)
+
+    def validate_title(self, title):
+        return single_line(title)
 
     def validate_roles(self, roles):
         if not roles and not self.is_draft:

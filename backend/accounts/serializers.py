@@ -5,6 +5,9 @@ from rest_framework import serializers
 
 from catalog.models import Event, Interest, Role, Skill
 from catalog.serializers import CatalogSlugField
+from connections.models import ConnectionRequest, has_status
+from core.serializers import ListEntrySerializer
+from core.text import single_line
 from core.windows import event_dates, normalize_windows
 
 from .models import ContactMethod, EventInterest, User, UserSkill
@@ -31,7 +34,7 @@ class SessionUserSerializer(serializers.ModelSerializer):
         fields = ["id", "email", "display_name", "is_profile_complete"]
 
 
-class UserSkillSerializer(serializers.ModelSerializer):
+class UserSkillSerializer(ListEntrySerializer):
     skill = CatalogSlugField(queryset=Skill.objects.all())
 
     class Meta:
@@ -39,7 +42,7 @@ class UserSkillSerializer(serializers.ModelSerializer):
         fields = ["skill", "proficiency"]
 
 
-class EventAvailabilitySerializer(serializers.ModelSerializer):
+class EventAvailabilitySerializer(ListEntrySerializer):
     """One interested event and when the student is available during it."""
 
     event = CatalogSlugField(queryset=Event.objects.all())
@@ -84,6 +87,7 @@ class MeSerializer(serializers.ModelSerializer):
     interested_events = CatalogSlugField(many=True, queryset=Event.objects.all(), required=False)
     event_availability = EventAvailabilitySerializer(source="event_interests", many=True, required=False)
     skills = UserSkillSerializer(source="user_skills", many=True, required=False)
+    pending_requests = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -104,9 +108,20 @@ class MeSerializer(serializers.ModelSerializer):
             "event_availability",
             "skills",
             "is_profile_complete",
+            "pending_requests",
             "created_at",
         ]
         read_only_fields = ["id", "email", "is_profile_complete", "created_at"]
+
+    def get_pending_requests(self, user):
+        """Join requests and invites waiting for the user's answer."""
+        return ConnectionRequest.objects.filter(has_status("pending"), recipient=user).count()
+
+    def validate_display_name(self, name):
+        return single_line(name)
+
+    def validate_major(self, major):
+        return single_line(major)
 
     def validate_skills(self, skills):
         slugs = [entry["skill"].slug for entry in skills]
@@ -129,6 +144,7 @@ class MeSerializer(serializers.ModelSerializer):
         event_availability = validated_data.pop("event_interests", None)
         if event_availability is not None:
             validated_data.pop("interested_events", None)
+        instance.lock()
         instance = super().update(instance, validated_data)
         if event_availability is not None:
             instance.event_interests.all().delete()
@@ -151,6 +167,9 @@ class ContactMethodSerializer(serializers.ModelSerializer):
         fields = ["id", "kind", "value", "is_preferred"]
         # Uniqueness per user is checked in validate(), since the user is not a writable field.
         validators = []
+
+    def validate_value(self, value):
+        return single_line(value)
 
     def validate(self, attrs):
         user = self.context["request"].user

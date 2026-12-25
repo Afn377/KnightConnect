@@ -9,14 +9,15 @@ from datetime import date
 
 from django.core.exceptions import ValidationError
 from django.utils import timezone
-from django.utils.dateparse import parse_date
+
+from .dates import parse_date
 
 TIME_PATTERN = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 WHOLE_DAY = (0, 24 * 60)
 
 
 def _minutes(value):
-    match = TIME_PATTERN.match(value or "")
+    match = TIME_PATTERN.match(value) if isinstance(value, str) else None
     if not match:
         raise ValidationError("Times must use 24-hour HH:MM.")
     return int(match.group(1)) * 60 + int(match.group(2))
@@ -30,7 +31,7 @@ def normalize_windows(value):
     for window in value:
         if not isinstance(window, dict) or "date" not in window or set(window) - {"date", "start", "end"}:
             raise ValidationError("Each window needs a date and optional start and end times.")
-        day = parse_date(window["date"]) if isinstance(window["date"], str) else None
+        day = parse_date(window["date"])
         if day is None:
             raise ValidationError("Dates must use YYYY-MM-DD.")
         start, end = window.get("start"), window.get("end")

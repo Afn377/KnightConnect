@@ -1,13 +1,16 @@
 import hmac
 
 from django.conf import settings
+from django.contrib import admin
 from django.db import connection
+from django.http import HttpResponse
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .maintenance import run_maintenance
+from .throttles import AdminLoginThrottle
 
 
 @api_view(["GET"])
@@ -55,3 +58,10 @@ class MaintenanceView(APIView):
 
     def post(self, request):
         return Response(run_maintenance())
+
+
+def admin_login(request):
+    """The admin site's sign-in page with a limit on password attempts."""
+    if request.method == "POST" and not AdminLoginThrottle().allow_request(request, None):
+        return HttpResponse("Too many sign-in attempts. Try again later.", status=429, content_type="text/plain")
+    return admin.site.login(request)

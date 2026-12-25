@@ -1,5 +1,6 @@
 from django.contrib.auth import login, logout
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.http import JsonResponse
 from django.middleware.csrf import get_token
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -11,6 +12,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from core.authentication import CsrfForAnonymous
 from core.throttles import EmailRateThrottle, ScopedRateThrottle
 
 from .avatars import process_avatar
@@ -41,7 +43,7 @@ class RequestCodeView(APIView):
     endpoint cannot be used to discover who has signed up.
     """
 
-    authentication_classes = []
+    authentication_classes = [CsrfForAnonymous]
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle, EmailRateThrottle]
     throttle_scope = "login_code"
@@ -59,7 +61,7 @@ class RequestCodeView(APIView):
 class VerifyCodeView(APIView):
     """Exchange a valid one-time code for a session, creating the account on first sign-in."""
 
-    authentication_classes = []
+    authentication_classes = [CsrfForAnonymous]
     permission_classes = [AllowAny]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "login_verify"
@@ -74,10 +76,7 @@ class VerifyCodeView(APIView):
         except InvalidLoginCode as error:
             raise ValidationError({"code": [str(error)]})
 
-        user = User.objects.filter(email=email).first()
-        created = user is None
-        if created:
-            user = User.objects.create_user(email)
+        user, created = User.objects.get_or_create_verified(email)
         if not user.is_active:
             raise PermissionDenied("This account has been disabled.")
 
@@ -129,6 +128,11 @@ class ContactMethodListView(generics.ListCreateAPIView):
     def get_queryset(self):
         return ContactMethod.objects.filter(user=self.request.user)
 
+    @transaction.atomic
+    def create(self, request, *args, **kwargs):
+        request.user.lock()
+        return super().create(request, *args, **kwargs)
+
 
 class ContactMethodDetailView(generics.UpdateAPIView, generics.DestroyAPIView):
     serializer_class = ContactMethodSerializer
@@ -136,6 +140,11 @@ class ContactMethodDetailView(generics.UpdateAPIView, generics.DestroyAPIView):
 
     def get_queryset(self):
         return ContactMethod.objects.filter(user=self.request.user)
+
+    @transaction.atomic
+    def update(self, request, *args, **kwargs):
+        request.user.lock()
+        return super().update(request, *args, **kwargs)
 
 
 class PublicProfileView(generics.RetrieveAPIView):
@@ -163,15 +172,23 @@ class AvatarView(APIView):
         except DjangoValidationError as error:
             raise ValidationError({"image": error.messages})
 
-        user = request.user
-        previous = user.avatar.name if user.avatar else None
-        user.avatar.save("avatar.jpg", content, save=True)
-        if previous:
-            user.avatar.storage.delete(previous)
-        return Response({"avatar_url": MeSerializer(user, context={"request": request}).data["avatar_url"]})
+        user = self.replace_avatar(content)
+        return Response({"avatar_url": MeSerializer(context={"request": request}).get_avatar_url(user)})
 
     def delete(self, request):
-        user = request.user
-        if user.avatar:
-            user.avatar.delete(save=True)
+        self.replace_avatar(None)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    def replace_avatar(self, content):
+        user = self.request.user
+        with transaction.atomic():
+            user.lock()
+            previous = user.avatar.name
+            if content is None:
+                user.avatar = ""
+            else:
+                user.avatar.save("avatar.jpg", content, save=False)
+            user.save(update_fields=["avatar", "updated_at"])
+        if previous:
+            user.avatar.storage.delete(previous)
+        return user

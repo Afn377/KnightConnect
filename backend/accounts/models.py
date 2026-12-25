@@ -90,6 +90,10 @@ class User(UUIDModel, AbstractBaseUser, PermissionsMixin, TimeStampedModel):
     def __str__(self):
         return self.display_name or self.email
 
+    def lock(self):
+        """Reload this account and keep others from changing it until the transaction ends."""
+        self.refresh_from_db(from_queryset=User.objects.select_for_update(no_key=True))
+
     @property
     def is_profile_complete(self):
         return bool(self.display_name and self.availability and self.commitment)
@@ -150,7 +154,9 @@ class ContactMethod(TimeStampedModel):
     class Kind(models.TextChoices):
         EMAIL = "email", "Email"
         DISCORD = "discord", "Discord"
+        GITHUB = "github", "GitHub"
         LINKEDIN = "linkedin", "LinkedIn"
+        PORTFOLIO = "portfolio", "Portfolio"
         PHONE = "phone", "Phone"
         OTHER = "other", "Other"
 

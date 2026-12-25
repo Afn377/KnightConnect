@@ -1,6 +1,11 @@
+from datetime import timedelta
+
+from django.utils import timezone
+
 from accounts.models import UserSkill
 from catalog.models import Interest, Role, Skill
-from core.testing import APITestCase, make_user
+from connections.models import ConnectionRequest
+from core.testing import APITestCase, make_opportunity, make_user
 
 
 class MeRetrieveTests(APITestCase):
@@ -45,6 +50,54 @@ class MeRetrieveTests(APITestCase):
         self.assertEqual(self.client.get(self.url).status_code, 401)
 
 
+class MePendingRequestsTests(APITestCase):
+    """``pending_requests`` counts requests waiting for my answer, for the navbar badge."""
+
+    url = "/api/me/"
+
+    def setUp(self):
+        super().setUp()
+        self.user = self.login(make_user())
+        self.post = make_opportunity(owner=self.user)
+
+    def request(self, opportunity=None, **fields):
+        opportunity = opportunity or self.post
+        defaults = {"kind": "join", "sender": make_user(), "recipient": opportunity.owner}
+        return ConnectionRequest.objects.create(opportunity=opportunity, **{**defaults, **fields})
+
+    def count(self):
+        return self.client.get(self.url).json()["pending_requests"]
+
+    def test_counts_join_requests_and_invites_i_can_still_accept(self):
+        self.assertEqual(self.count(), 0)
+        theirs = make_opportunity()
+        self.request()
+        self.request(theirs, kind="invite", sender=theirs.owner, recipient=self.user)
+
+        self.assertEqual(self.count(), 2)
+
+    def test_leaves_out_answered_and_outgoing_requests(self):
+        for status in ("accepted", "declined", "cancelled", "expired"):
+            self.request(status=status)
+        self.request(make_opportunity(), sender=self.user)
+
+        self.assertEqual(self.count(), 0)
+
+    def test_counts_requests_on_a_post_closed_early_until_its_deadline(self):
+        self.request()
+        self.post.close(self.post.CloseReason.OWNER_CLOSED)
+        self.assertEqual(self.count(), 1)
+
+        self.post.expires_at = timezone.now() - timedelta(minutes=1)
+        self.post.save()
+        self.assertEqual(self.count(), 0)
+
+    def test_is_read_only(self):
+        self.client.patch(self.url, {"pending_requests": 9}, format="json")
+
+        self.assertEqual(self.count(), 0)
+
+
 class MeUpdateTests(APITestCase):
     url = "/api/me/"
 
@@ -60,6 +113,12 @@ class MeUpdateTests(APITestCase):
 
     def patch(self, data):
         return self.client.patch(self.url, data, format="json")
+
+    def test_line_breaks_in_names_become_spaces(self):
+        body = self.patch({"display_name": "Scarlet\nKnight", "major": "Computer\r\nScience", "bio": "Hi\nthere"}).json()
+
+        self.assertEqual((body["display_name"], body["major"]), ("Scarlet Knight", "Computer Science"))
+        self.assertEqual(body["bio"], "Hi\nthere")
 
     def test_updates_profile_fields(self):
         response = self.patch(

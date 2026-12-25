@@ -203,6 +203,36 @@ class VerifyCodeTests(APITestCase):
         self.assertEqual(self.verify("111111").status_code, 429)
 
 
+class SignInCsrfTests(APITestCase):
+    """Another site can't submit the sign-in forms, e.g. to sign a visitor in to the attacker's account."""
+
+    def setUp(self):
+        super().setUp()
+        self.client = APIClient(enforce_csrf_checks=True)
+
+    def post(self, url, data, **headers):
+        return self.client.post(url, data, format="json", **headers)
+
+    def test_both_steps_need_the_token(self):
+        for url in ("/api/auth/request-code/", "/api/auth/verify-code/"):
+            with self.subTest(url=url):
+                response = self.post(url, {"email": "netid@rutgers.edu", "code": "123456"})
+                self.assertEqual(response.status_code, 403)
+                self.assertIn("CSRF", response.json()["detail"])
+        self.assertEqual(mail.outbox, [])
+
+    def test_signing_in_with_the_token_works(self):
+        token = self.client.get("/api/auth/csrf/").json()["csrf_token"]
+        headers = {"HTTP_X_CSRFTOKEN": token, "HTTP_ORIGIN": "http://localhost:3000"}
+
+        response = self.post("/api/auth/request-code/", {"email": "netid@rutgers.edu"}, **headers)
+        self.assertEqual(response.status_code, 202)
+        response = self.post(
+            "/api/auth/verify-code/", {"email": "netid@rutgers.edu", "code": code_from_last_email()}, **headers
+        )
+        self.assertEqual(response.status_code, 200)
+
+
 class LogoutTests(APITestCase):
     url = "/api/auth/logout/"
 

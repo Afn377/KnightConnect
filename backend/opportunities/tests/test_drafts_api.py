@@ -40,6 +40,18 @@ class DraftTests(APITestCase):
         self.assertEqual(Opportunity.objects.get().status, "draft")
         self.assertFalse(FunnelEvent.objects.exists())
 
+    def test_published_at_is_set_by_publishing_and_read_only(self):
+        draft = self.save_draft(**self.complete_fields(), published_at="2020-01-01T00:00:00Z").json()
+        self.assertIsNone(draft["published_at"])
+
+        published = self.client.post(f"{self.url}{draft['id']}/publish/").json()
+        self.assertIsNotNone(published["published_at"])
+
+        edited = self.client.patch(
+            f"{self.url}{draft['id']}/", {"published_at": "2020-01-01T00:00:00Z"}, format="json"
+        ).json()
+        self.assertEqual(edited["published_at"], published["published_at"])
+
     def test_draft_needs_a_title_or_event(self):
         self.assertEqual(self.save_draft().status_code, 400)
         self.assertEqual(self.save_draft(title="Just a title").status_code, 201)

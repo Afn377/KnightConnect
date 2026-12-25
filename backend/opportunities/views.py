@@ -1,6 +1,6 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from django.db.models import Q
-from django.utils import timezone
 from rest_framework import generics, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
@@ -9,12 +9,27 @@ from analytics.models import FunnelEvent
 from catalog.models import Event
 from connections.models import ConnectionRequest
 from core.exceptions import Conflict
+from core.throttles import ScopedRateThrottle
 from matching.engine import describe_matches
 
 from .models import Opportunity
-from .queries import browsable_by, effective_status_filter, status_counts, viewable_by, with_details, with_match_fields
+from .queries import (
+    attach_my_requests,
+    browsable_by,
+    effective_status_filter,
+    status_counts,
+    viewable_by,
+    with_details,
+    with_match_fields,
+)
 from .serializers import OpportunitySerializer, TeamMemberSerializer
-from .services import close_opportunity, delete_opportunity, publish_opportunity
+from .services import (
+    close_opportunity,
+    delete_opportunity,
+    lock_opportunity,
+    publish_opportunity,
+    reopen_opportunity,
+)
 
 
 SORTS = ("best_match", "newest")
@@ -32,6 +47,12 @@ class OpportunityListView(generics.ListCreateAPIView):
     """
 
     serializer_class = OpportunitySerializer
+    throttle_scope = "opportunity_create"
+
+    def get_throttles(self):
+        if self.request.method == "POST":
+            return [ScopedRateThrottle()]
+        return super().get_throttles()
 
     def get_queryset(self):
         queryset = browsable_by(self.request.user)
@@ -83,6 +104,7 @@ class OpportunityListView(generics.ListCreateAPIView):
         else:
             page = describe_matches(self.paginate_queryset(with_details(queryset)), request.user)
 
+        attach_my_requests(page, request.user)
         return self.get_paginated_response(self.get_serializer(page, many=True).data)
 
     def perform_create(self, serializer):
@@ -105,15 +127,25 @@ class OpportunityDetailView(generics.RetrieveUpdateAPIView):
     def retrieve(self, request, *args, **kwargs):
         opportunity = self.get_object()
         describe_matches([opportunity], request.user)
+        attach_my_requests([opportunity], request.user)
         return Response(self.get_serializer(opportunity).data)
 
+    @transaction.atomic
     def update(self, request, *args, **kwargs):
+        lock_opportunity(self.get_object().pk)
         opportunity = self.get_object()
         if opportunity.owner_id != request.user.id:
             raise PermissionDenied("Only the owner can edit this opportunity.")
         if opportunity.status != Opportunity.Status.DRAFT and not opportunity.is_active:
             raise Conflict("Closed or expired opportunities can't be edited.")
-        return super().update(request, *args, **kwargs)
+        serializer = self.get_serializer(opportunity, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        opportunity = serializer.save()
+        # Shrinking the team to the people already on it is the same as filling the last spot.
+        if opportunity.is_active and opportunity.is_full:
+            close_opportunity(opportunity, Opportunity.CloseReason.FILLED, actor=request.user)
+        opportunity = with_details(Opportunity.objects.filter(pk=opportunity.pk)).get()
+        return Response(self.get_serializer(opportunity).data)
 
     def delete(self, request, *args, **kwargs):
         opportunity = self.get_object()
@@ -135,9 +167,6 @@ class OpportunityCloseView(generics.GenericAPIView):
         opportunity = self.get_object()
         if opportunity.owner_id != request.user.id:
             raise PermissionDenied("Only the owner can close this opportunity.")
-        if opportunity.status != Opportunity.Status.OPEN:
-            raise Conflict("This opportunity is already closed.")
-
         close_opportunity(opportunity, Opportunity.CloseReason.OWNER_CLOSED, actor=request.user)
         opportunity = with_details(Opportunity.objects.filter(pk=opportunity.pk)).get()
         return Response(self.get_serializer(opportunity).data)
@@ -205,14 +234,7 @@ class OpportunityReopenView(generics.GenericAPIView):
         opportunity = self.get_object()
         if opportunity.owner_id != request.user.id:
             raise PermissionDenied("Only the owner can reopen this opportunity.")
-        if not (
-            opportunity.status == Opportunity.Status.CLOSED
-            and opportunity.close_reason == Opportunity.CloseReason.OWNER_CLOSED
-        ):
-            raise Conflict("Only posts you closed early can be reopened.")
-        if opportunity.expires_at <= timezone.now():
-            raise Conflict("The recruiting deadline has passed.")
-        opportunity.reopen()
+        reopen_opportunity(opportunity)
         opportunity = with_details(Opportunity.objects.filter(pk=opportunity.pk)).get()
         return Response(self.get_serializer(opportunity).data)
 

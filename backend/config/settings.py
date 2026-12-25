@@ -34,11 +34,10 @@ def env_list(name, default=""):
 
 DEBUG = env_bool("DJANGO_DEBUG", default=False)
 
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
-if not SECRET_KEY:
-    if not DEBUG:
-        raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set when DEBUG is off.")
-    SECRET_KEY = "dev-only-insecure-secret-key"
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or "dev-only-insecure-secret-key"
+# Anyone can read these on GitHub and use them to forge sessions.
+if not DEBUG and SECRET_KEY in {"dev-only-insecure-secret-key", "change-me"}:
+    raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set to a private value when DEBUG is off.")
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 
@@ -69,6 +68,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "corsheaders.middleware.CorsMiddleware",
+    "core.middleware.RejectNullBytesMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -116,6 +116,28 @@ if DATABASES["default"]["ENGINE"] == "django.db.backends.postgresql":
     DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = env_bool(
         "DATABASE_POOLED", default=True
     )
+
+
+# Cache
+# Holds the rate-limit counters. Deployed workers don't share memory, so with
+# PostgreSQL the counters live in a table (created by core's first migration).
+# Entries are only dropped early past MAX_ENTRIES, whose default of 300 would let
+# someone reset their own limits by making up other callers.
+
+CACHE_TABLE = "knightconnect_cache"
+CACHE_BACKEND = os.environ.get("CACHE_BACKEND") or (
+    "database" if DATABASES["default"]["ENGINE"] == "django.db.backends.postgresql" else "memory"
+)
+CACHES = {
+    "default": {
+        "BACKEND": {
+            "database": "django.core.cache.backends.db.DatabaseCache",
+            "memory": "django.core.cache.backends.locmem.LocMemCache",
+        }[CACHE_BACKEND],
+        "LOCATION": CACHE_TABLE,
+        "OPTIONS": {"MAX_ENTRIES": 100_000},
+    }
+}
 
 
 AUTH_USER_MODEL = "accounts.User"
@@ -192,8 +214,20 @@ CSRF_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_SECURE = not DEBUG
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "http://localhost:3000")
 
+
+# HTTPS
+# The hosting proxy ends HTTPS and passes the original scheme on, which is how
+# Django knows not to redirect a request that already arrived over HTTPS. Set
+# DJANGO_SSL_REDIRECT=false behind a proxy that doesn't send X-Forwarded-Proto.
+
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_SSL_REDIRECT = env_bool("DJANGO_SSL_REDIRECT", default=not DEBUG)
+SECURE_REDIRECT_EXEMPT = [r"^api/health/$"]
+SECURE_HSTS_SECONDS = int(os.environ.get("DJANGO_HSTS_SECONDS", "0" if DEBUG else str(60 * 60 * 24 * 30)))
+SECURE_REFERRER_POLICY = "same-origin"
+# HSTS for subdomains and browser preload lists would commit the whole domain, not just this app.
+SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 
 
 # CORS (only needed when the frontend runs on a different origin, e.g. local dev)
@@ -204,6 +238,11 @@ CORS_ALLOW_CREDENTIALS = True
 
 # Django REST Framework
 
+# How many proxies in front of the app can be trusted to add the caller's address to
+# X-Forwarded-For. Rate limits use it to tell signed-out callers apart. With 0 the header,
+# which anyone can send, is ignored. Vercel overwrites it with the real address.
+TRUSTED_PROXY_COUNT = int(os.environ.get("TRUSTED_PROXY_COUNT") or ("1" if os.environ.get("VERCEL") else "0"))
+
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "core.authentication.SessionAuthentication",
@@ -211,13 +250,23 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
     ],
+    # The avatar upload is the only endpoint that takes a form.
+    "DEFAULT_PARSER_CLASSES": ["core.parsers.JSONParser"],
+    # DRF's HTML pages are only for looking around during development.
+    "DEFAULT_RENDERER_CLASSES": [
+        "rest_framework.renderers.JSONRenderer",
+        *(["rest_framework.renderers.BrowsableAPIRenderer"] if DEBUG else []),
+    ],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 20,
+    "NUM_PROXIES": TRUSTED_PROXY_COUNT,
     "DEFAULT_THROTTLE_RATES": {
         # Login code requests, per client (user or IP) and per target email.
         "login_code": os.environ.get("THROTTLE_LOGIN_CODE", "20/hour"),
         "login_code_email": os.environ.get("THROTTLE_LOGIN_CODE_EMAIL", "5/hour"),
         "login_verify": os.environ.get("THROTTLE_LOGIN_VERIFY", "30/hour"),
+        "admin_login": os.environ.get("THROTTLE_ADMIN_LOGIN", "10/hour"),
+        "opportunity_create": os.environ.get("THROTTLE_OPPORTUNITY_CREATE", "30/day"),
         "report": os.environ.get("THROTTLE_REPORT", "10/day"),
         "connection_request": os.environ.get("THROTTLE_CONNECTION_REQUEST", "30/day"),
         "analytics": os.environ.get("THROTTLE_ANALYTICS", "600/hour"),
@@ -233,10 +282,37 @@ REST_FRAMEWORK = {
 EMAIL_BACKEND = os.environ.get(
     "EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend"
 )
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "localhost")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "25"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS")
+# Without one, a mail server that doesn't answer would hang the request.
+EMAIL_TIMEOUT = int(os.environ.get("EMAIL_TIMEOUT", "10"))
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "KnightConnect <no-reply@localhost>")
 
 
+# Logging
+# Hosts collect stderr. Without this Django only logs to the console in DEBUG.
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"plain": {"format": "{asctime} {levelname} {name}: {message}", "style": "{"}},
+    "handlers": {"stderr": {"class": "logging.StreamHandler", "formatter": "plain"}},
+    "root": {"handlers": ["stderr"], "level": os.environ.get("LOG_LEVEL", "INFO")},
+    "loggers": {
+        "django": {"handlers": ["stderr"], "level": "INFO", "propagate": False},
+        # Server errors only; every 4xx answer would be a warning.
+        "django.request": {"level": "ERROR"},
+    },
+}
+
+
 # KnightConnect
+
+# Where students open the app, for links in emails.
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:3000")
 
 ALLOWED_EMAIL_DOMAINS = env_list(
     "ALLOWED_EMAIL_DOMAINS", "rutgers.edu,scarletmail.rutgers.edu"

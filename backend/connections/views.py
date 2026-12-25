@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from django.db.models import Count, Prefetch, Q
 from rest_framework import generics, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -7,7 +9,7 @@ from accounts.models import UserSkill
 from core.throttles import ScopedRateThrottle
 from opportunities.models import Opportunity, OpportunityRole, OpportunitySkill
 
-from .models import ConnectionRequest
+from .models import ConnectionRequest, has_status
 from .serializers import ConnectionFeedbackSerializer, ConnectionRequestSerializer, SendRequestSerializer
 from .services import accept_request, cancel_request, decline_request, rate_connection, send_request
 
@@ -48,16 +50,14 @@ def requests_involving(user):
     )
 
 
-LIVE = [ConnectionRequest.Status.PENDING, ConnectionRequest.Status.ACCEPTED]
-
-
 def request_tab_counts(user):
     """Counts for the Sent, Received, and History tabs on the Request page."""
     mine = ConnectionRequest.objects.filter(Q(sender=user) | Q(recipient=user))
+    live = has_status("pending", "accepted")
     return mine.aggregate(
-        sent=Count("pk", filter=Q(sender=user, status__in=LIVE)),
-        received=Count("pk", filter=Q(recipient=user, status__in=LIVE)),
-        history=Count("pk", filter=~Q(status__in=LIVE)),
+        sent=Count("pk", filter=Q(sender=user) & live),
+        received=Count("pk", filter=Q(recipient=user) & live),
+        history=Count("pk", filter=has_status("declined", "cancelled", "expired")),
     )
 
 
@@ -88,9 +88,12 @@ class ConnectionRequestListView(generics.ListAPIView):
         elif box:
             raise ValidationError({"box": ["Use 'incoming' or 'outgoing'."]})
         if status_filter := self.request.query_params.get("status"):
-            queryset = queryset.filter(status__in=status_filter.split(","))
+            queryset = queryset.filter(has_status(*status_filter.split(",")))
         if opportunity := self.request.query_params.get("opportunity"):
-            queryset = queryset.filter(opportunity_id=opportunity)
+            try:
+                queryset = queryset.filter(opportunity_id=UUID(opportunity))
+            except ValueError:
+                raise ValidationError({"opportunity": ["Enter a valid id."]})
         return queryset.order_by("-created_at")
 
     def list(self, request, *args, **kwargs):
