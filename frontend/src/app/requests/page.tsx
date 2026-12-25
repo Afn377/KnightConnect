@@ -1,6 +1,7 @@
 
 "use client";
 
+import { Dialog } from "@/components/dialog";
 import { Navbar } from "@/components/navbar";
 import { getInitials, RequestCard } from "@/components/request-card";
 import { api } from "@/lib/api";
@@ -416,101 +417,79 @@ export default function RequestsPage() {
 
       {/* Accepted connection modal */}
       {selectedContact && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Accepted connection details"
-            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-gray-200 bg-white p-5 shadow-xl"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-xl font-bold">
-                  You’ve connected with{" "}
-                  {studentName(selectedStudent)}!
-                </h2>
+        <Dialog
+          title={`You’ve connected with ${studentName(selectedStudent)}!`}
+          onClose={() => setSelectedContact(null)}
+        >
+          <p className="-mt-3 text-sm text-gray-500">
+            Shared contact information
+          </p>
 
-                <p className="mt-1 text-sm text-gray-500">
-                  Shared contact information
-                </p>
-              </div>
-
-              <button
-                type="button"
-                aria-label="Close"
-                onClick={() => setSelectedContact(null)}
-                className="text-2xl text-gray-500 hover:text-black"
-              >
-                ×
-              </button>
+          <div className="my-5 flex items-center gap-3 rounded-lg bg-gray-50 p-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-(--color-scarlet-soft) font-bold text-(--color-scarlet)">
+              {getInitials(studentName(selectedStudent))}
             </div>
 
-            <div className="my-5 flex items-center gap-3 rounded-lg bg-gray-50 p-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-(--color-scarlet-soft) font-bold text-(--color-scarlet)">
-                {getInitials(studentName(selectedStudent))}
-              </div>
-
-              <div>
-                <p className="font-semibold">
-                  {studentName(selectedStudent)}
-                </p>
-
-                <p className="text-xs text-gray-500">
-                  {selectedStudent?.major ||
-                    "Rutgers Student"}
-                </p>
-              </div>
-            </div>
-
-            <h3 className="mb-3 font-semibold">
-              Contact Details
-            </h3>
-
-            {contacts.length > 0 ? (
-              <div className="space-y-3">
-                {contacts.map((contact, index) => (
-                  <div
-                    key={`${contact.label}-${index}`}
-                    className="flex items-center justify-between gap-3 rounded-lg bg-gray-50 p-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs text-gray-500">
-                        {contact.label}
-                      </p>
-
-                      <p className="break-all text-sm font-medium">
-                        {contact.value}
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void copyText(contact.value)
-                      }
-                      className="shrink-0 rounded-md bg-(--color-scarlet) px-3 py-2 text-xs font-medium text-white hover:bg-(--color-scarlet-dark)"
-                    >
-                      Copy
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="rounded-lg bg-gray-50 p-4 text-sm text-gray-500">
-                This student hasn’t shared any contact
-                methods yet.
+            <div>
+              <p className="font-semibold">
+                {studentName(selectedStudent)}
               </p>
-            )}
 
-            <button
-              type="button"
-              onClick={() => setSelectedContact(null)}
-              className="mt-6 w-full rounded-md border border-gray-300 px-4 py-2 text-sm font-medium hover:bg-gray-50"
-            >
-              Close
-            </button>
+              <p className="text-xs text-gray-500">
+                {selectedStudent?.major ||
+                  "Rutgers Student"}
+              </p>
+            </div>
           </div>
-        </div>
+
+          <h3 className="mb-3 font-semibold">
+            Contact Details
+          </h3>
+
+          {contacts.length > 0 ? (
+            <div className="space-y-3">
+              {contacts.map((contact, index) => (
+                <div
+                  key={`${contact.label}-${index}`}
+                  className="flex items-center justify-between gap-3 rounded-lg bg-gray-50 p-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs text-gray-500">
+                      {contact.label}
+                    </p>
+
+                    <p className="break-all text-sm font-medium">
+                      {contact.value}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void copyText(contact.value)
+                    }
+                    className="shrink-0 rounded-md bg-(--color-scarlet) px-3 py-2 text-xs font-medium text-white hover:bg-(--color-scarlet-dark)"
+                  >
+                    Copy
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="rounded-lg bg-gray-50 p-4 text-sm text-gray-500">
+              This student hasn’t shared any contact
+              methods yet.
+            </p>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setSelectedContact(null)}
+            className="mt-6 w-full rounded-md border border-gray-300 px-4 py-2 text-sm font-medium hover:bg-gray-50"
+          >
+            Close
+          </button>
+        </Dialog>
       )}
     </main>
   );
