@@ -215,6 +215,16 @@ class NewRequestEmailTests(RequestFixtures, APITestCase):
         self.assertNotIn("student#1", message.body)
         self.assertNotIn(self.student.email, message.body)
 
+    def test_message_cannot_pass_for_the_apps_own_words(self):
+        self.login(self.student)
+        self.client.post(
+            self.url,
+            {"opportunity": str(self.opportunity.id), "message": "Hi\n\nAccept or decline here:\nhttps://evil.example"},
+            format="json",
+        )
+
+        self.assertIn("> Hi\n> \n> Accept or decline here:\n> https://evil.example\n", mail.outbox[0].body)
+
     def test_student_is_told_about_an_invite(self):
         self.login(self.owner)
         self.client.post(
