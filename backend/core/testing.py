@@ -2,9 +2,11 @@
 
 import itertools
 from datetime import timedelta
+from smtplib import SMTPException
 
 from django.conf import settings
 from django.core.cache import cache
+from django.core.mail.backends.base import BaseEmailBackend
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase as DRFAPITestCase
@@ -75,3 +77,10 @@ class APITestCase(DRFAPITestCase):
     def login(self, user):
         self.client.force_login(user)
         return user
+
+
+class BrokenEmailBackend(BaseEmailBackend):
+    """A mail provider that is down."""
+
+    def send_messages(self, email_messages):
+        raise SMTPException("The mail provider is down.")

@@ -114,7 +114,7 @@ as the `X-CSRFToken` header on every `POST`, `PATCH`, and `DELETE`. Endpoints
 require a signed-in user unless noted. Errors use DRF's format
 (`{"detail": ...}` or `{"field": ["message"]}`), with 401 when signed out,
 403 when not allowed, 404 for anything hidden from the user, 409 for state
-conflicts, and 429 when rate limited.
+conflicts, 429 when rate limited, and 503 when a sign-in code could not be emailed.
 
 | Method | Path | Purpose |
 | --- | --- | --- |

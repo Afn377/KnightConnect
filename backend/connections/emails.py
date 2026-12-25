@@ -1,7 +1,5 @@
-from django.conf import settings
-from django.core.mail import send_mail
-
 from accounts.models import ContactMethod
+from core.email import send_notification
 
 from .contact import shared_contact_methods
 
@@ -22,7 +20,7 @@ def send_connection_accepted_emails(connection_request):
             f"- {ContactMethod.Kind(method['kind']).label}: {method['value']}"
             for method in shared_contact_methods(other)
         )
-        send_mail(
+        send_notification(
             subject=f"You're connected on KnightConnect: {title}",
             message=(
                 f"Hi {person.display_name or 'there'},\n\n"
@@ -30,6 +28,5 @@ def send_connection_accepted_emails(connection_request):
                 f"Here's how to reach them:\n\n{contact_lines}\n\n"
                 "Good luck with your team!"
             ),
-            from_email=settings.DEFAULT_FROM_EMAIL,
-            recipient_list=[person.email],
+            recipient=person.email,
         )
