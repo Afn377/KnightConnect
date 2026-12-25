@@ -1,12 +1,9 @@
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import datetime, time, timedelta
 
 from django.utils import timezone
 
 from catalog.models import Role
 from core.testing import APITestCase, make_event, make_user
-
-EASTERN = ZoneInfo("America/New_York")
 
 
 class PostEventAvailabilityTests(APITestCase):
@@ -16,12 +13,20 @@ class PostEventAvailabilityTests(APITestCase):
         super().setUp()
         Role.objects.create(name="Backend developer")
         self.login(make_user())
+        # Counted from today, because a post can only be made while its event is recruiting.
+        first = timezone.localdate() + timedelta(days=20)
+        self.first_day, self.second_day, self.after_event = (
+            (first + timedelta(days=days)).isoformat() for days in (0, 1, 5)
+        )
         self.event = make_event(
             name="HackRU Spring",
-            starts_at=datetime(2027, 3, 28, 17, tzinfo=EASTERN),
-            ends_at=datetime(2027, 3, 30, 15, tzinfo=EASTERN),
-            recruiting_ends_at=datetime(2027, 3, 28, 12, tzinfo=EASTERN),
+            starts_at=self.at(first, 17),
+            ends_at=self.at(first + timedelta(days=2), 15),
+            recruiting_ends_at=self.at(first, 12),
         )
+
+    def at(self, day, hour):
+        return timezone.make_aware(datetime.combine(day, time(hour)))
 
     def post(self, windows, **overrides):
         data = {
@@ -38,8 +43,8 @@ class PostEventAvailabilityTests(APITestCase):
 
     def test_saves_day_and_time_windows(self):
         windows = [
-            {"date": "2027-03-28", "start": None, "end": None},
-            {"date": "2027-03-29", "start": "10:00", "end": "18:00"},
+            {"date": self.first_day, "start": None, "end": None},
+            {"date": self.second_day, "start": "10:00", "end": "18:00"},
         ]
 
         response = self.post(windows)
@@ -62,17 +67,17 @@ class PostEventAvailabilityTests(APITestCase):
 
     def test_rejects_malformed_windows(self):
         self.assertEqual(self.post([{"date": "March 28"}]).status_code, 400)
-        self.assertEqual(self.post([{"date": "2027-03-28", "start": "10:00", "end": None}]).status_code, 400)
-        self.assertEqual(self.post([{"date": "2027-03-28", "start": "18:00", "end": "10:00"}]).status_code, 400)
-        self.assertEqual(self.post([{"date": "2027-03-28", "start": "25:00", "end": "26:00"}]).status_code, 400)
+        self.assertEqual(self.post([{"date": self.first_day, "start": "10:00", "end": None}]).status_code, 400)
+        self.assertEqual(self.post([{"date": self.first_day, "start": "18:00", "end": "10:00"}]).status_code, 400)
+        self.assertEqual(self.post([{"date": self.first_day, "start": "25:00", "end": "26:00"}]).status_code, 400)
 
     def test_dates_must_fall_within_the_event(self):
-        response = self.post([{"date": "2027-04-02", "start": None, "end": None}])
+        response = self.post([{"date": self.after_event, "start": None, "end": None}])
 
         self.assertEqual(response.status_code, 400)
         self.assertIn("event_availability", response.json())
 
     def test_windows_need_an_event(self):
-        response = self.post([{"date": "2027-03-28", "start": None, "end": None}], event=None, opportunity_type="personal_project")
+        response = self.post([{"date": self.first_day, "start": None, "end": None}], event=None, opportunity_type="personal_project")
 
         self.assertEqual(response.status_code, 400)
