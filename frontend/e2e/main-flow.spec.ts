@@ -199,7 +199,9 @@ test("two new students find each other, connect, and only then see how to reach 
     await expect(averysPost.getByText("1 spot left")).toBeVisible();
     await screenshot(b, "main-11-on-this-team");
     await averysPost.getByRole("link", { name: /^View details/ }).click();
-    await expect(b.getByRole("link", { name: "On this team" })).toBeVisible();
+    await expect(b.getByRole("heading", { level: 1, name: "Greenhouse Autopilot" })).toBeVisible();
+    await expect(b.getByText("You’re on this team.")).toBeVisible();
+    await expect(b.getByText("Loading team…")).toHaveCount(0);
     await screenshot(b, "main-12-team-detail");
     await phoneScreenshot(b, "main-12-team-detail-phone");
   });

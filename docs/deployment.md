@@ -108,8 +108,10 @@ Delete the test post and accounts afterwards.
    migrations so far keep everything the old version uses, so it goes on working in between.
 3. Repeat checks 1 and 2.
 
-Preview deployments get only the variables you set for Preview. Don't give them the production
-database; make a Neon branch for them.
+Preview deployments (one per pull request) get only the variables you set for Preview. Until
+those are set, every preview fails to start because the backend refuses to run without them;
+production isn't affected. Don't give previews the production database; make a Neon branch for
+them.
 
 ## If something goes wrong
 
