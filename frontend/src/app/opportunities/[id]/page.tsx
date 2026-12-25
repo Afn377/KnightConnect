@@ -6,6 +6,7 @@ import { useParams, usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { Navbar } from "@/components/navbar";
 import { SafetyMenu } from "@/components/safety-menu";
+import { TeamMembers } from "@/components/team-members";
 import { ConnectButton } from "../connect-button";
 import type { CatalogItem, Opportunity } from "../opportunity-card";
 import { OpportunityPoster } from "../opportunity-poster";
@@ -16,6 +17,7 @@ const windowDate = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "
 const windowTime = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
 
 type Details = Opportunity & {
+  my_request?: { id: string; status: string } | null;
   owner: { id: string };
   opportunity_type: string;
   location_type: string;
@@ -167,6 +169,14 @@ function OpportunityDetails() {
                       </ol>
                     </>
                   ) : <p>{post.event?.name}{post.commitment === "full" ? " · Full event" : " · No time windows listed"}</p>}
+                </Section>
+              )}
+              {post.my_request?.status === "accepted" && (
+                <Section title="Your team">
+                  <p className="mb-2">
+                    You’re on this team. <Link href="/requests" className="text-(--color-scarlet) underline">Find contact details in Requests</Link>
+                  </p>
+                  <TeamMembers opportunityId={post.id} />
                 </Section>
               )}
               <Section title="Posted by">
