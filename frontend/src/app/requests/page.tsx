@@ -4,7 +4,7 @@
 import { Dialog } from "@/components/dialog";
 import { Navbar } from "@/components/navbar";
 import { getInitials, RequestCard } from "@/components/request-card";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { useEffect, useState } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -182,7 +182,7 @@ export default function RequestsPage() {
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ key: string; data?: RequestsResponse; error?: string }>();
   const [counts, setCounts] = useState<RequestsResponse["counts"]>();
-  const [actionError, setActionError] = useState("");
+  const [actionError, setActionError] = useState<{ id: string; message: string }>();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [selectedContact, setSelectedContact] = useState<ConnectionRequest | null>(null);
 
@@ -190,7 +190,8 @@ export default function RequestsPage() {
   const current = result?.key === key ? result : undefined;
   const loading = !current;
   const visibleRequests = current?.data?.results ?? [];
-  const error = actionError || current?.error;
+  const cardError = visibleRequests.some(({ id }) => id === actionError?.id) ? actionError : undefined;
+  const error = cardError || loading ? undefined : actionError?.message || current?.error;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -236,7 +237,7 @@ export default function RequestsPage() {
   }, [activeTab, key, page]);
 
   function refreshRequests() {
-    setActionError("");
+    setActionError(undefined);
     setRevision((value) => value + 1);
   }
 
@@ -247,17 +248,23 @@ export default function RequestsPage() {
     if (busyId) return;
 
     setBusyId(id);
-    setActionError("");
+    setActionError(undefined);
 
     try {
       await api(`requests/${id}/${action}/`, { method: "POST" });
       refreshRequests();
     } catch (caught) {
-      setActionError(
-        caught instanceof Error
+      setActionError({
+        id,
+        message: caught instanceof Error
           ? caught.message
-          : "Could not update the request."
-      );
+          : "Could not update the request.",
+      });
+      // A conflict means the list is out of date: the post stopped recruiting, or the
+      // request was already answered or withdrawn.
+      if (caught instanceof ApiError && caught.status === 409) {
+        setRevision((value) => value + 1);
+      }
     } finally {
       setBusyId(null);
     }
@@ -331,7 +338,7 @@ export default function RequestsPage() {
               aria-pressed={activeTab === tab}
               onClick={() => {
                 if (activeTab === tab) return;
-                setActionError("");
+                setActionError(undefined);
                 setActiveTab(tab);
                 setPage(1);
                 setRevision((value) => value + 1);
@@ -391,6 +398,7 @@ export default function RequestsPage() {
                     statusLabel={statusLabel(request.status)}
                     incoming={request.direction === "incoming"}
                     busy={busyId === request.id}
+                    error={cardError?.id === request.id ? cardError.message : undefined}
                     onAccept={() => handleAction(request.id, "accept")}
                     onDecline={() => handleAction(request.id, "decline")}
                     onWithdraw={() => handleAction(request.id, "cancel")}

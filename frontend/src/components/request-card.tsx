@@ -14,6 +14,7 @@ type RequestCardProps = {
   statusLabel: string;
   incoming: boolean;
   busy: boolean;
+  error?: string;
   onAccept: () => void;
   onDecline: () => void;
   onWithdraw: () => void;
@@ -84,6 +85,7 @@ export function RequestCard({
   statusLabel,
   incoming,
   busy,
+  error,
   onAccept,
   onDecline,
   onWithdraw,
@@ -139,6 +141,11 @@ export function RequestCard({
       )}
 
       <div className="mt-auto border-t border-gray-200 pt-3">
+        {error && (
+          <p role="alert" className="mb-3 rounded-md border border-red-200 bg-red-50 p-2.5 text-sm text-red-700">
+            {error}
+          </p>
+        )}
         {isHistory ? (
           <div className="rounded-md bg-gray-100 px-3 py-2 text-center text-sm text-gray-500">
             Request {statusLabel.toLowerCase()}
