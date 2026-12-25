@@ -52,9 +52,9 @@ async function phoneScreenshot(page: Page, name: string) {
 test("a student fills in their profile, skill levels and contact methods", async ({ browser }) => {
   const page = await newStudent(browser, address("editor"));
   await page.goto("/profile");
-  const editProfile = page.getByRole("button", { name: "Edit", exact: true }).nth(0);
-  const editMatching = page.getByRole("button", { name: "Edit", exact: true }).nth(1);
-  const editContacts = page.getByRole("button", { name: "Edit", exact: true }).nth(2);
+  const editProfile = page.getByRole("button", { name: "Edit name, major, year and bio" });
+  const editMatching = page.getByRole("button", { name: "Edit matching context" });
+  const editContacts = page.getByRole("button", { name: "Edit contact details" });
 
   const profile = page.getByRole("dialog", { name: "Edit Your Profile" });
   await editProfile.click();

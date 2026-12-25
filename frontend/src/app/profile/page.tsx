@@ -177,10 +177,11 @@ function InfoBox({ title, items }: { title: string; items: string[] }) {
   );
 }
 
-function EditButton({ onClick }: { onClick: () => void }) {
+function EditButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
     <button
       type="button"
+      aria-label={label}
       onClick={onClick}
       className="rounded-md bg-[#CC0033] px-5 py-2 text-sm font-medium text-white transition hover:bg-[#A00028]"
     >
@@ -793,7 +794,7 @@ export default function ProfilePage() {
                   </div>
                 </div>
 
-                <EditButton onClick={openProfileEditor} />
+                <EditButton label="Edit name, major, year and bio" onClick={openProfileEditor} />
               </div>
 
               {profile.bio && (
@@ -857,7 +858,7 @@ export default function ProfilePage() {
               </div>
 
               <div className="mt-6 flex justify-end">
-                <EditButton onClick={openMatchingEditor} />
+                <EditButton label="Edit matching context" onClick={openMatchingEditor} />
               </div>
             </section>
 
@@ -939,7 +940,7 @@ export default function ProfilePage() {
               </div>
 
               <div className="mt-6 flex justify-end">
-                {!contactsFailed && <EditButton onClick={openContactEditor} />}
+                {!contactsFailed && <EditButton label="Edit contact details" onClick={openContactEditor} />}
               </div>
             </section>
 
@@ -1303,7 +1304,7 @@ export default function ProfilePage() {
             </p>
 
             <p className="mt-1 text-xs text-gray-600">
-              Sharing contact details are only revealed after a connection is
+              Your contact details are only shared after a connection request is
               accepted.
             </p>
           </div>
