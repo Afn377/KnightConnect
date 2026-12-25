@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { Navbar } from "@/components/navbar";
+import { SafetyMenu } from "@/components/safety-menu";
 import { ConnectButton } from "../connect-button";
 import type { CatalogItem, Opportunity } from "../opportunity-card";
 import { OpportunityPoster } from "../opportunity-poster";
@@ -15,6 +16,7 @@ const windowDate = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "
 const windowTime = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
 
 type Details = Opportunity & {
+  owner: { id: string };
   opportunity_type: string;
   location_type: string;
   description: string;
@@ -168,7 +170,13 @@ function OpportunityDetails() {
                 </Section>
               )}
               <Section title="Posted by">
-                <div className="rounded-lg border border-gray-200 bg-white p-3"><OpportunityPoster owner={post.owner} /></div>
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white p-3">
+                  <OpportunityPoster owner={post.owner} />
+                  {!post.is_owner && (
+                    <SafetyMenu studentId={post.owner.id} name={post.owner.display_name || "Rutgers Student"}
+                      opportunityId={post.id} onBlocked={() => setRetry((value) => value + 1)} />
+                  )}
+                </div>
               </Section>
             </div>
             <aside className="rounded-lg border border-(--color-scarlet-border) bg-(--color-scarlet-surface) p-4 text-sm">
