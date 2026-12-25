@@ -75,6 +75,8 @@ jobs:
   e2e:
     name: Browser tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -106,3 +108,13 @@ jobs:
             frontend/e2e/.output/
           include-hidden-files: true
           retention-days: 14
+      # Temporary, for reviewing this branch: publishes the screenshots as a branch of their own.
+      - name: Publish screenshots
+        if: always() && github.ref == 'refs/heads/finish-main-flow'
+        run: |
+          mkdir -p /tmp/shots && cp -r frontend/e2e/.output/screenshots /tmp/shots/ || true
+          cp -r frontend/test-results /tmp/shots/failures || true
+          find /tmp/shots -name '*.zip' -delete
+          cd /tmp/shots && git init -q -b shots && git add -A
+          git -c user.name=github-actions -c user.email=github-actions@github.com commit -qm "Screenshots of ${GITHUB_SHA}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}" shots:finish-main-flow-screenshots

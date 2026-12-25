@@ -13,7 +13,7 @@ export DATABASE_URL="sqlite:///$output/e2e.sqlite3"
 export EMAIL_BACKEND=django.core.mail.backends.console.EmailBackend
 # Every test signs in from the same address.
 export THROTTLE_LOGIN_CODE=1000/hour THROTTLE_LOGIN_CODE_EMAIL=1000/hour THROTTLE_LOGIN_VERIFY=1000/hour
-export THROTTLE_CONNECTION_REQUEST=1000/day THROTTLE_REPORT=1000/day
+export THROTTLE_CONNECTION_REQUEST=1000/day THROTTLE_REPORT=1000/day THROTTLE_OPPORTUNITY_CREATE=1000/day
 
 cd "$(dirname "$0")/../../backend"
 "$python" manage.py migrate --verbosity 0

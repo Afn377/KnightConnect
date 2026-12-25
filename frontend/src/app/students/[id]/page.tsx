@@ -46,7 +46,8 @@ function StudentProfile() {
   const pathname = usePathname();
   const params = useSearchParams();
   const post = params.get("post");
-  const back = post ? { href: `/opportunities/${encodeURIComponent(post)}`, label: "Back to the post" }
+  const back = post && params.get("from") === "posts" ? { href: `/posts/${encodeURIComponent(post)}`, label: "Back to your post" }
+    : post ? { href: `/opportunities/${encodeURIComponent(post)}`, label: "Back to the post" }
     : params.get("from") === "requests" ? { href: "/requests", label: "Back to requests" }
     : { href: "/opportunities", label: "Back to opportunities" };
   const [revision, setRevision] = useState(0);

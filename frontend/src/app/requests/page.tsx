@@ -317,7 +317,7 @@ export default function RequestsPage() {
 
   return (
     <main className="min-h-screen border-t-4 border-(--color-scarlet) bg-[#FAFAFA] text-gray-900">
-      <Navbar />
+      <Navbar refreshKey={revision} />
 
       <div className="mx-auto max-w-6xl px-5 py-8 sm:px-8">
         {/* Heading */}

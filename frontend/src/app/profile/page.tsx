@@ -8,6 +8,7 @@ import { DeleteAccount } from "@/components/delete-account";
 import { Dialog } from "@/components/dialog";
 import { InviteSwitch } from "@/components/invite-switch";
 import { Navbar } from "@/components/navbar";
+import { ProfilePrompt } from "@/components/profile-prompt";
 import {
   EventAvailabilityEditor,
   availabilityError,
@@ -15,7 +16,7 @@ import {
   type EventOption,
   type SavedAvailability,
 } from "@/components/event-availability-editor";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -821,6 +822,17 @@ export default function ProfilePage() {
 
         {profile && (
           <>
+            <Suspense>
+              <ProfilePrompt
+                hasName={!!profile.display_name}
+                hasMatching={
+                  !!profile.skills.length &&
+                  !!profile.preferred_roles.length &&
+                  !!profile.interested_events.length
+                }
+              />
+            </Suspense>
+
             {/* Main Profile */}
             <section className="mb-6 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-4">
