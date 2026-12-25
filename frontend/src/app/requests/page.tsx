@@ -3,7 +3,8 @@
 
 import { Dialog } from "@/components/dialog";
 import { Navbar } from "@/components/navbar";
-import { getInitials, RequestCard } from "@/components/request-card";
+import { MaybeLink, RequestCard } from "@/components/request-card";
+import { StudentAvatar } from "@/components/student-avatar";
 import { api, ApiError } from "@/lib/api";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -19,6 +20,7 @@ type Student = {
   name?: string;
   major?: string;
   year?: string;
+  avatar_url?: string | null;
 };
 
 type ContactMethod = {
@@ -124,6 +126,10 @@ function otherStudent(request: ConnectionRequest): Student | null {
   return request.direction === "incoming"
     ? request.sender
     : request.recipient;
+}
+
+function studentHref(student: Student | null): string | undefined {
+  return student?.id && `/students/${student.id}?from=requests`;
 }
 
 function getFitDescriptions(fit: FitFactor[] | null): string[] {
@@ -398,8 +404,11 @@ export default function RequestsPage() {
                   <RequestCard
                     key={request.id}
                     name={studentName(student)}
+                    avatarUrl={student?.avatar_url}
+                    studentHref={studentHref(student)}
                     studentDetails={[student?.major, student?.year && readable(student.year)].filter(Boolean).join(" · ") || "Rutgers Student"}
                     opportunity={request.opportunity?.title || "Opportunity unavailable"}
+                    opportunityHref={request.opportunity?.id ? `/opportunities/${request.opportunity.id}?from=requests` : undefined}
                     opportunityDetails={role ? `${kind} · ${readable(role)}` : kind}
                     message={request.message || "No message included."}
                     fit={getFitDescriptions(request.fit)}
@@ -447,13 +456,13 @@ export default function RequestsPage() {
           </p>
 
           <div className="my-5 flex items-center gap-3 rounded-lg bg-gray-50 p-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-(--color-scarlet-soft) font-bold text-(--color-scarlet)">
-              {getInitials(studentName(selectedStudent))}
-            </div>
+            <StudentAvatar name={studentName(selectedStudent)} url={selectedStudent?.avatar_url} />
 
             <div>
               <p className="font-semibold">
-                {studentName(selectedStudent)}
+                <MaybeLink href={studentHref(selectedStudent)}>
+                  {studentName(selectedStudent)}
+                </MaybeLink>
               </p>
 
               <p className="text-xs text-gray-500">
