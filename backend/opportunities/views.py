@@ -12,7 +12,15 @@ from core.exceptions import Conflict
 from matching.engine import describe_matches
 
 from .models import Opportunity
-from .queries import browsable_by, effective_status_filter, status_counts, viewable_by, with_details, with_match_fields
+from .queries import (
+    attach_my_requests,
+    browsable_by,
+    effective_status_filter,
+    status_counts,
+    viewable_by,
+    with_details,
+    with_match_fields,
+)
 from .serializers import OpportunitySerializer, TeamMemberSerializer
 from .services import close_opportunity, delete_opportunity, publish_opportunity
 
@@ -83,6 +91,7 @@ class OpportunityListView(generics.ListCreateAPIView):
         else:
             page = describe_matches(self.paginate_queryset(with_details(queryset)), request.user)
 
+        attach_my_requests(page, request.user)
         return self.get_paginated_response(self.get_serializer(page, many=True).data)
 
     def perform_create(self, serializer):
@@ -105,6 +114,7 @@ class OpportunityDetailView(generics.RetrieveUpdateAPIView):
     def retrieve(self, request, *args, **kwargs):
         opportunity = self.get_object()
         describe_matches([opportunity], request.user)
+        attach_my_requests([opportunity], request.user)
         return Response(self.get_serializer(opportunity).data)
 
     def update(self, request, *args, **kwargs):

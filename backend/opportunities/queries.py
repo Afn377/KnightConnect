@@ -103,6 +103,18 @@ def viewable_by(user):
     )
 
 
+def attach_my_requests(opportunities, viewer):
+    """Attach ``my_request``, the viewer's most recent request on each post they don't own."""
+    involving_viewer = ConnectionRequest.objects.filter(Q(sender=viewer) | Q(recipient=viewer))
+    latest = {
+        request.opportunity_id: request
+        for request in involving_viewer.filter(opportunity__in=opportunities).order_by("created_at")
+    }
+    for opportunity in opportunities:
+        opportunity.my_request = None if opportunity.owner_id == viewer.pk else latest.get(opportunity.pk)
+    return opportunities
+
+
 def effective_status_filter(status):
     """Filter for the Your posts tabs; "expired" includes open posts past their deadline."""
     now = timezone.now()
