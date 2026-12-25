@@ -10,7 +10,7 @@ import { StudentAvatar } from "@/components/student-avatar";
 import { api, ApiError } from "@/lib/api";
 import { studentDetails } from "@/lib/students";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 type Tab = "received" | "sent" | "history";
 
@@ -169,6 +169,8 @@ export default function RequestsPage() {
   const [result, setResult] = useState<{ key: string; data?: RequestsResponse; error?: string; signedOut?: boolean }>();
   const [counts, setCounts] = useState<RequestsResponse["counts"]>();
   const [actionError, setActionError] = useState<{ id: string; message: string }>();
+  const [notice, setNotice] = useState("");
+  const noticeText = useRef<HTMLParagraphElement>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [selectedContact, setSelectedContact] = useState<ConnectionRequest | null>(null);
 
@@ -209,23 +211,44 @@ export default function RequestsPage() {
     return () => controller.abort();
   }, [activeTab, key, page]);
 
+  // The button that was pressed is gone by then, so the result takes focus.
+  useEffect(() => {
+    if (notice) noticeText.current?.focus();
+  }, [notice]);
+
+  // This page stays mounted when hidden, so an old message would still be here on the next visit.
+  useLayoutEffect(() => () => {
+    setActionError(undefined);
+    setNotice("");
+  }, []);
+
   function refreshRequests() {
     setActionError(undefined);
+    setNotice("");
     setRevision((value) => value + 1);
   }
 
   async function handleAction(
-    id: string,
+    request: ConnectionRequest,
     action: "accept" | "decline" | "cancel"
   ) {
     if (busyId) return;
 
+    const { id } = request;
+    const name = studentName(otherStudent(request));
+    const kind = request.kind === "invite" ? "invitation" : "request";
     setBusyId(id);
     setActionError(undefined);
+    setNotice("");
 
     try {
       await api(`requests/${id}/${action}/`, { method: "POST" });
       refreshRequests();
+      setNotice(
+        action === "accept" ? `You and ${name} are connected. Choose View Contact Details to get in touch.`
+          : action === "decline" ? `You declined ${name}’s ${kind}. It’s in History now.`
+            : `You withdrew your ${kind} to ${name}. It’s in History now.`
+      );
     } catch (caught) {
       setActionError({
         id,
@@ -234,8 +257,8 @@ export default function RequestsPage() {
           : "Could not update the request.",
       });
       // A conflict means the list is out of date: the post stopped recruiting, or the
-      // request was already answered or withdrawn.
-      if (caught instanceof ApiError && caught.status === 409) {
+      // request was already answered, withdrawn or deleted.
+      if (caught instanceof ApiError && [404, 409].includes(caught.status)) {
         setRevision((value) => value + 1);
       }
     } finally {
@@ -307,7 +330,7 @@ export default function RequestsPage() {
                 onClick={refreshRequests}
                 className="mt-2 font-semibold underline"
               >
-                Try again
+                {actionError ? "Dismiss" : "Try again"}
               </button>
             )}
           </div>
@@ -333,6 +356,7 @@ export default function RequestsPage() {
               onClick={() => {
                 if (activeTab === tab) return;
                 setActionError(undefined);
+                setNotice("");
                 setActiveTab(tab);
                 setPage(1);
                 setRevision((value) => value + 1);
@@ -365,6 +389,12 @@ export default function RequestsPage() {
                 ? "Requests and invitations you've sent."
                 : "Requests that were declined, withdrawn, or expired."}
           </p>
+
+          {notice && (
+            <p ref={noticeText} tabIndex={-1} role="status" className="mb-4 text-sm text-green-700 focus:outline-none">
+              {notice}
+            </p>
+          )}
 
           {loading ? (
             <p role="status" className="rounded-lg border border-gray-200 bg-white p-5 text-sm text-gray-600">
@@ -399,9 +429,9 @@ export default function RequestsPage() {
                     menu={student?.id && (
                       <SafetyMenu studentId={student.id} name={studentName(student)} onBlocked={refreshRequests} />
                     )}
-                    onAccept={() => handleAction(request.id, "accept")}
-                    onDecline={() => handleAction(request.id, "decline")}
-                    onWithdraw={() => handleAction(request.id, "cancel")}
+                    onAccept={() => handleAction(request, "accept")}
+                    onDecline={() => handleAction(request, "decline")}
+                    onWithdraw={() => handleAction(request, "cancel")}
                     onContact={() => setSelectedContact(request)}
                   />
                 );

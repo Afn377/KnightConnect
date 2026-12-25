@@ -254,6 +254,7 @@ test("two students connect and say whether it was useful", async ({ browser }) =
   await page.getByRole("link", { name: "Back to requests" }).click();
 
   await card.getByRole("button", { name: "Accept" }).click();
+  await expect(page.getByText("You and Jo Iner are connected.")).toBeFocused();
   await card.getByRole("button", { name: "View Contact Details" }).click();
   const dialog = page.getByRole("dialog", { name: "You’ve connected with Jo Iner!" });
   const link = dialog.getByRole("link", { name: "https://www.linkedin.com/in/jo-iner" });
