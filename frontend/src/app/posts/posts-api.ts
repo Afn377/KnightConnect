@@ -26,7 +26,8 @@ export type OwnPost = {
 };
 
 export class PostsApiError extends Error {
-  constructor(message: string, readonly status: number) {
+  /** `field` is the request field the message is about, when the API names one. */
+  constructor(message: string, readonly status: number, readonly field?: string) {
     super(message);
   }
 }
@@ -49,6 +50,7 @@ export async function postsApi<T>(path: string, options: RequestInit = {}): Prom
     throw new PostsApiError(
       typeof message === "string" ? message : "Could not complete the request. Please try again.",
       response.status,
+      Object.keys(body ?? {}).find((key) => key !== "detail" && key !== "non_field_errors"),
     );
   }
   return body;

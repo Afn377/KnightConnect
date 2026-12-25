@@ -2,8 +2,8 @@
 
 import { Check, CircleCheck, X } from "lucide-react";
 import Link from "next/link";
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { postsApi, type CatalogEntry, type EventEntry, type OwnPost } from "../posts-api";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { postsApi, PostsApiError, type CatalogEntry, type EventEntry, type OwnPost } from "../posts-api";
 
 const steps = ["Choose a hackathon", "Project Interests", "Teammates Needed", "Availability"];
 const descriptions = [
@@ -12,9 +12,19 @@ const descriptions = [
   "Add open roles, capacity, and preferred skills.",
   "Set the minimum commitment required from teammates.",
 ];
-const field = "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-normal focus-visible:outline-2 focus-visible:outline-(--color-scarlet)";
+const field = "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-normal focus-visible:outline-2 focus-visible:outline-(--color-scarlet) aria-invalid:border-red-600";
 const primary = "rounded-md bg-(--color-scarlet) px-4 py-2 text-sm font-semibold text-white hover:bg-(--color-scarlet-dark) disabled:opacity-60";
 const secondary = "rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-gray-50 disabled:opacity-60";
+
+// The step that shows each API field, so an error from the server can be shown next to its field.
+const fieldSteps: Record<string, number> = {
+  location_type: 1, event: 1, expires_at: 1,
+  interests: 2, project_ideas: 2,
+  roles: 3, team_capacity: 3, skills: 3,
+  commitment: 4, required_availability: 4,
+};
+type FormError = { message: string; field?: string };
+type ControlProps = { id: string; "aria-invalid"?: boolean; "aria-describedby"?: string };
 
 const maxOpenTime = 30 * 24 * 60 * 60 * 1000;
 const deadlineFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
@@ -28,16 +38,18 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="grid gap-1.5 text-sm font-medium">{label}{children}</label>;
 }
 
-function CatalogPicker({ label, options, selected, onChange }: {
+function CatalogPicker({ label, control, options, selected, onChange }: {
   label: string;
+  control: ControlProps;
   options: CatalogEntry[];
   selected: string[];
   onChange: (values: string[]) => void;
 }) {
+  const select = useRef<HTMLSelectElement>(null);
   return (
     <div className="space-y-2">
       <Field label={label}>
-        <select className={field} value="" onChange={(event) => {
+        <select ref={select} {...control} className={field} value="" onChange={(event) => {
           if (event.target.value) onChange([...selected, event.target.value]);
         }}>
           <option value="">Choose an option</option>
@@ -46,13 +58,16 @@ function CatalogPicker({ label, options, selected, onChange }: {
           ))}
         </select>
       </Field>
-      <ul className="flex flex-wrap gap-1.5">
+      <ul aria-label={`Selected: ${label}`} aria-live="polite" className="flex flex-wrap gap-1.5">
         {selected.map((slug) => {
           const name = options.find((entry) => entry.slug === slug)?.name ?? slug;
           return (
             <li key={slug}>
               <button type="button" aria-label={`Remove ${name}`}
-                onClick={() => onChange(selected.filter((value) => value !== slug))}
+                onClick={() => {
+                  onChange(selected.filter((value) => value !== slug));
+                  select.current?.focus();
+                }}
                 className="tag hover:bg-gray-200">
                 {name}<X size={12} aria-hidden="true" />
               </button>
@@ -85,64 +100,82 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
   const [spots, setSpots] = useState(String((draft?.team_capacity ?? 4) - 1));
   const [commitment, setCommitment] = useState(draft?.commitment || "full");
   const [availability, setAvailability] = useState(draft?.required_availability ?? "");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<FormError>();
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [published, setPublished] = useState(false);
   const writing = useRef(false);
   const confirmation = useRef<HTMLDialogElement>(null);
+  const formId = useId();
+  const stepHeading = useRef<HTMLHeadingElement>(null);
+  const shownStep = useRef(step);
 
   const event = events.find(({ slug }) => slug === eventSlug);
   const [openedAt] = useState(() => Date.now());
   const latestDeadline = event ? new Date(Math.min(Date.parse(event.recruiting_ends_at), openedAt + maxOpenTime)) : undefined;
-  const deadlineHintId = useId();
+  const deadlineHintId = `${formId}-deadline-hint`;
+
+  useEffect(() => {
+    const moved = shownStep.current !== step;
+    shownStep.current = step;
+    if (error?.field) document.getElementById(`${formId}-${error.field}`)?.focus();
+    else if (moved) stepHeading.current?.focus();
+  }, [error, formId, step]);
 
   function move(next: number) {
-    setError("");
+    setError(undefined);
     setNotice("");
     setStep(next);
   }
 
-  function deadlineError() {
-    if (!event?.is_recruiting) return "Choose a hackathon that is still recruiting.";
-    if (!deadline) return "Choose a recruiting deadline.";
-    const time = new Date(deadline).getTime();
-    const now = Date.now();
-    if (!Number.isFinite(time) || time <= now) return "Choose a deadline in the future.";
-    if (time > Date.parse(event.recruiting_ends_at)) return "Choose a deadline by the hackathon’s recruiting cutoff.";
-    if (time > now + maxOpenTime) return "Recruiting can stay open for up to 30 days.";
-    return "";
+  function fail(problem: FormError) {
+    if (problem.field && fieldSteps[problem.field]) setStep(fieldSteps[problem.field]);
+    setNotice("");
+    setError(problem);
   }
 
-  function teamError() {
-    if (!selectedRoles.length) return "Choose at least one open role.";
+  function control(name: string, hintId?: string): ControlProps {
+    const invalid = error?.field === name;
+    return {
+      id: `${formId}-${name}`,
+      "aria-invalid": invalid || undefined,
+      "aria-describedby": [invalid && `${formId}-error`, hintId].filter(Boolean).join(" ") || undefined,
+    };
+  }
+
+  function deadlineError(): FormError | undefined {
+    if (!event?.is_recruiting) return { field: "event", message: "Choose a hackathon that is still recruiting." };
+    const problem = (message: string) => ({ field: "expires_at", message });
+    if (!deadline) return problem("Choose a recruiting deadline.");
+    const time = new Date(deadline).getTime();
+    const now = Date.now();
+    if (!Number.isFinite(time) || time <= now) return problem("Choose a deadline in the future.");
+    if (time > Date.parse(event.recruiting_ends_at)) return problem("Choose a deadline by the hackathon’s recruiting cutoff.");
+    if (time > now + maxOpenTime) return problem("Recruiting can stay open for up to 30 days.");
+  }
+
+  function spotsError(): FormError | undefined {
     if (!Number.isInteger(Number(spots)) || Number(spots) < 1 || Number(spots) > 11) {
-      return "Enter between 1 and 11 spots.";
+      return { field: "team_capacity", message: "Enter between 1 and 11 spots." };
     }
-    return "";
+  }
+
+  function teamError(): FormError | undefined {
+    return selectedRoles.length ? spotsError() : { field: "roles", message: "Choose at least one open role." };
   }
 
   async function save(publish: boolean) {
     if (writing.current || published) return;
-    setError("");
+    setError(undefined);
     setNotice("");
 
     if (!event) {
-      move(1);
-      setError("Choose a hackathon before saving.");
+      fail({ field: "event", message: "Choose a hackathon before saving." });
       return;
     }
-    if (publish || deadline) {
-      const problem = deadlineError();
-      if (problem) {
-        move(1);
-        setError(problem);
-        return;
-      }
-    }
-    if (publish && teamError()) {
-      move(3);
-      setError(teamError());
+    const problem = (publish || deadline ? deadlineError() : undefined) ?? (publish ? teamError() : spotsError());
+    if (problem) {
+      fail(problem);
       return;
     }
 
@@ -164,8 +197,7 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
         ...selectedSkills.filter((slug) => !requiredSkills.some(({ skill }) => skill.slug === slug))
           .map((skill) => ({ skill, requirement_type: "preferred" })),
       ],
-      team_capacity: Number.isInteger(Number(spots)) && Number(spots) >= 1 && Number(spots) <= 11
-        ? Number(spots) + 1 : draft?.team_capacity ?? 4,
+      team_capacity: Number(spots) + 1,
       commitment,
       required_availability: commitment === "partial" || commitment === draft?.commitment ? availability : "",
       draft_step: step,
@@ -190,7 +222,10 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
         setNotice("Draft saved. You can resume it from Your posts.");
       }
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not save the post.");
+      fail({
+        message: failure instanceof Error ? failure.message : "Could not save the post.",
+        field: failure instanceof PostsApiError ? failure.field : undefined,
+      });
     } finally {
       writing.current = false;
       setBusy(false);
@@ -199,9 +234,9 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const problem = step === 1 ? deadlineError() : step === 3 ? teamError() : "";
+    const problem = step === 1 ? deadlineError() : step === 3 ? teamError() : undefined;
     if (problem) {
-      setError(problem);
+      fail(problem);
       return;
     }
     if (step === 4) void save(true);
@@ -225,14 +260,14 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
         ))}
       </ol>
       <div className="min-w-0">
-        <h2 className="font-bold">Step {step}: {steps[step - 1]}</h2>
+        <h2 ref={stepHeading} tabIndex={-1} className="font-bold focus:outline-none">Step {step}: {steps[step - 1]}</h2>
         <p className="mt-1 text-sm text-gray-600">{descriptions[step - 1]}</p>
         <form onSubmit={submit} className="mt-5">
           <fieldset className="space-y-4" disabled={busy || published}>
             {step === 1 && (
               <>
                 <Field label="Location">
-                  <select className={field} value={location} onChange={(e) => setLocation(e.target.value)}>
+                  <select {...control("location_type")} className={field} value={location} onChange={(e) => setLocation(e.target.value)}>
                     <option value="in_person">In person</option><option value="virtual">Virtual</option><option value="hybrid">Hybrid</option>
                   </select>
                 </Field>
@@ -246,7 +281,7 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
                   </select>
                 </Field>
                 <Field label="Hackathon / Event">
-                  <select className={field} required value={eventSlug} onChange={(e) => {
+                  <select {...control("event")} className={field} required value={eventSlug} onChange={(e) => {
                     setEventSlug(e.target.value); setDeadline("");
                   }}>
                     <option value="">Select an event</option>
@@ -258,9 +293,8 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
                 </Field>
                 {events.every((item) => !item.is_recruiting) && <p className="text-sm text-gray-600">There are no hackathons recruiting right now.</p>}
                 <Field label="Recruiting deadline (your local time)">
-                  <input type="datetime-local" className={field} value={deadline} required
+                  <input {...control("expires_at", latestDeadline && deadlineHintId)} type="datetime-local" className={field} value={deadline} required
                     min={localDateTime(new Date(openedAt))} max={latestDeadline && localDateTime(latestDeadline)}
-                    aria-describedby={latestDeadline && deadlineHintId}
                     onChange={(e) => setDeadline(e.target.value)} />
                 </Field>
                 {latestDeadline && (
@@ -272,37 +306,37 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
             )}
             {step === 2 && (
               <>
-                <CatalogPicker label="Interested tracks / Sponsor tracks" options={tracks} selected={selectedTracks} onChange={setTracks} />
+                <CatalogPicker label="Interested tracks / Sponsor tracks" control={control("interests")} options={tracks} selected={selectedTracks} onChange={setTracks} />
                 <Field label="Project ideas (optional)">
-                  <textarea className={field} rows={5} maxLength={2000} value={ideas} onChange={(e) => setIdeas(e.target.value)} />
+                  <textarea {...control("project_ideas")} className={field} rows={5} maxLength={2000} value={ideas} onChange={(e) => setIdeas(e.target.value)} />
                 </Field>
               </>
             )}
             {step === 3 && (
               <>
-                <CatalogPicker label="Open roles" options={roles} selected={selectedRoles} onChange={setRoles} />
+                <CatalogPicker label="Open roles" control={control("roles")} options={roles} selected={selectedRoles} onChange={setRoles} />
                 <Field label="Spots remaining">
-                  <input type="number" className={field} min={1} max={11} required value={spots} onChange={(e) => setSpots(e.target.value)} />
+                  <input {...control("team_capacity")} type="number" className={field} min={1} max={11} required value={spots} onChange={(e) => setSpots(e.target.value)} />
                 </Field>
-                <CatalogPicker label="Preferred skills" options={skills} selected={selectedSkills} onChange={setSkills} />
+                <CatalogPicker label="Preferred skills" control={control("skills")} options={skills} selected={selectedSkills} onChange={setSkills} />
               </>
             )}
             {step === 4 && (
               <>
                 <Field label="Required commitment">
-                  <select className={field} value={commitment} onChange={(e) => setCommitment(e.target.value)}>
+                  <select {...control("commitment")} className={field} value={commitment} onChange={(e) => setCommitment(e.target.value)}>
                     <option value="full">Full commitment</option><option value="partial">Partial availability</option>
                   </select>
                 </Field>
                 {commitment === "partial" && (
                   <Field label="Availability details (optional)">
-                    <textarea className={field} rows={3} maxLength={300} value={availability} onChange={(e) => setAvailability(e.target.value)} />
+                    <textarea {...control("required_availability")} className={field} rows={3} maxLength={300} value={availability} onChange={(e) => setAvailability(e.target.value)} />
                   </Field>
                 )}
               </>
             )}
           </fieldset>
-          {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
+          {error && <p id={`${formId}-error`} role="alert" className="mt-3 text-sm text-red-700">{error.message}</p>}
           {notice && <p role="status" className="mt-3 text-sm text-green-700">{notice}</p>}
           <div className="mt-5 grid grid-cols-2 gap-2">
             <button type="button" className={secondary} disabled={busy || published} onClick={() => void save(false)}>Save draft</button>
