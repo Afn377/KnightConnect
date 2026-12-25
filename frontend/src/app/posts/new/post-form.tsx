@@ -9,7 +9,7 @@ const steps = ["Choose a hackathon", "Project Interests", "Teammates Needed", "A
 const descriptions = [
   "Select an event and recruiting deadline.",
   "You can form a team before deciding what to build.",
-  "Add open roles, capacity, and preferred skills.",
+  "Add open roles, capacity, and skills.",
   "Set the minimum commitment required from teammates.",
 ];
 const field = "w-full rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-normal focus-visible:outline-2 focus-visible:outline-(--color-scarlet) aria-invalid:border-red-600";
@@ -19,7 +19,7 @@ const secondary = "rounded-md border border-gray-300 bg-white px-4 py-2 text-sm 
 // The step that shows each API field, so an error from the server can be shown next to its field.
 const fieldSteps: Record<string, number> = {
   location_type: 1, event: 1, expires_at: 1,
-  interests: 2, project_ideas: 2,
+  title: 2, description: 2, interests: 2, project_ideas: 2,
   roles: 3, team_capacity: 3, skills: 3,
   commitment: 4, required_availability: 4,
 };
@@ -29,17 +29,36 @@ type ControlProps = { id: string; "aria-invalid"?: boolean; "aria-describedby"?:
 const maxOpenTime = 30 * 24 * 60 * 60 * 1000;
 const deadlineFormat = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" });
 
+function generatedTitle(eventName: string) {
+  return `${eventName.slice(0, 96)} Teammates Needed`;
+}
+
+function skillSlugs(post: OwnPost | undefined, requirement: string) {
+  return post?.skills.filter(({ requirement_type }) => requirement_type === requirement).map(({ skill }) => skill.slug) ?? [];
+}
+
 function localDateTime(date: Date) {
   const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
   return local.toISOString().slice(0, 16);
+}
+
+function deadlineError(deadline: string, event?: EventEntry): FormError | undefined {
+  const problem = (message: string) => ({ field: "expires_at", message });
+  if (!deadline) return problem("Choose a recruiting deadline.");
+  const time = new Date(deadline).getTime();
+  const now = Date.now();
+  if (!Number.isFinite(time) || time <= now) return problem("Choose a deadline in the future.");
+  if (event && time > Date.parse(event.recruiting_ends_at)) return problem("Choose a deadline by the hackathon’s recruiting cutoff.");
+  if (time > now + maxOpenTime) return problem("Recruiting can stay open for up to 30 days.");
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="grid gap-1.5 text-sm font-medium">{label}{children}</label>;
 }
 
-function CatalogPicker({ label, control, options, selected, onChange }: {
+function CatalogPicker({ label, hint, control, options, selected, onChange }: {
   label: string;
+  hint?: string;
   control: ControlProps;
   options: CatalogEntry[];
   selected: string[];
@@ -58,6 +77,7 @@ function CatalogPicker({ label, control, options, selected, onChange }: {
           ))}
         </select>
       </Field>
+      {hint && <p id={`${control.id}-hint`} className="text-xs text-gray-600">{hint}</p>}
       <ul aria-label={`Selected: ${label}`} aria-live="polite" className="flex flex-wrap gap-1.5">
         {selected.map((slug) => {
           const name = options.find((entry) => entry.slug === slug)?.name ?? slug;
@@ -96,9 +116,12 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
   const [eventStatus, setEventStatus] = useState(events.find(({ slug }) => slug === eventSlug)?.status ?? "");
   const [deadline, setDeadline] = useState(draft?.expires_at ? localDateTime(new Date(draft.expires_at)) : "");
   const [selectedTracks, setTracks] = useState(draft?.interests.map(({ slug }) => slug) ?? []);
+  const [title, setTitle] = useState(draft && !(draft.event && draft.title === generatedTitle(draft.event.name)) ? draft.title : "");
+  const [description, setDescription] = useState(draft?.description ?? "");
   const [ideas, setIdeas] = useState(draft?.project_ideas ?? "");
   const [selectedRoles, setRoles] = useState(draft?.roles.map(({ role }) => role.slug) ?? []);
-  const [selectedSkills, setSkills] = useState(draft?.skills.filter(({ requirement_type }) => requirement_type === "preferred").map(({ skill }) => skill.slug) ?? []);
+  const [requiredSkills, setRequiredSkills] = useState(skillSlugs(draft, "required"));
+  const [preferredSkills, setPreferredSkills] = useState(skillSlugs(draft, "preferred"));
   const [spots, setSpots] = useState(String((draft?.team_capacity ?? 4) - 1));
   const [commitment, setCommitment] = useState(draft?.commitment || "full");
   const [availability, setAvailability] = useState(draft?.required_availability ?? "");
@@ -116,9 +139,11 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
   const [openedAt] = useState(() => Date.now());
   const latestDeadline = event ? new Date(Math.min(Date.parse(event.recruiting_ends_at), openedAt + maxOpenTime)) : undefined;
   const deadlineHintId = `${formId}-deadline-hint`;
+  const titleHintId = `${formId}-title-hint`;
 
   const answers = JSON.stringify([
-    eventSlug, location, deadline, selectedTracks, ideas, selectedRoles, selectedSkills, spots, commitment, availability,
+    eventSlug, location, deadline, title, description, selectedTracks, ideas,
+    selectedRoles, spots, requiredSkills, preferredSkills, commitment, availability,
   ]);
   const [savedAnswers, setSavedAnswers] = useState(answers);
   const unsaved = answers !== savedAnswers;
@@ -169,16 +194,6 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
     if (!event?.is_recruiting) return { field: "event", message: "This hackathon is no longer recruiting. Choose another one." };
   }
 
-  function deadlineError(): FormError | undefined {
-    const problem = (message: string) => ({ field: "expires_at", message });
-    if (!deadline) return problem("Choose a recruiting deadline.");
-    const time = new Date(deadline).getTime();
-    const now = Date.now();
-    if (!Number.isFinite(time) || time <= now) return problem("Choose a deadline in the future.");
-    if (event && time > Date.parse(event.recruiting_ends_at)) return problem("Choose a deadline by the hackathon’s recruiting cutoff.");
-    if (time > now + maxOpenTime) return problem("Recruiting can stay open for up to 30 days.");
-  }
-
   function spotsError(): FormError | undefined {
     if (!Number.isInteger(Number(spots)) || Number(spots) < 1 || Number(spots) > 11) {
       return { field: "team_capacity", message: "Enter between 1 and 11 spots." };
@@ -194,15 +209,15 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
     setError(undefined);
     setNotice("");
 
-    const problem = eventError() ?? (publish || deadline ? deadlineError() : undefined) ?? (publish ? teamError() : spotsError());
+    const problem = eventError() ?? (publish || deadline ? deadlineError(deadline, event) : undefined) ?? (publish ? teamError() : spotsError());
     if (problem || !event) {
       if (problem) fail(problem);
       return;
     }
 
-    const requiredSkills = draft?.skills.filter(({ requirement_type }) => requirement_type === "required") ?? [];
     const payload = {
-      title: draft?.title && eventSlug === draft.event?.slug ? draft.title : `${event.name.slice(0, 96)} Teammates Needed`,
+      title: title.trim() || generatedTitle(event.name),
+      description: description.trim(),
       opportunity_type: "hackathon",
       event: eventSlug,
       location_type: location,
@@ -214,9 +229,8 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
         role, notes: draft?.roles.find((entry) => entry.role.slug === role)?.notes ?? "",
       })),
       skills: [
-        ...requiredSkills.map(({ skill }) => ({ skill: skill.slug, requirement_type: "required" })),
-        ...selectedSkills.filter((slug) => !requiredSkills.some(({ skill }) => skill.slug === slug))
-          .map((skill) => ({ skill, requirement_type: "preferred" })),
+        ...requiredSkills.map((skill) => ({ skill, requirement_type: "required" })),
+        ...preferredSkills.map((skill) => ({ skill, requirement_type: "preferred" })),
       ],
       team_capacity: Number(spots) + 1,
       commitment,
@@ -254,9 +268,9 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
     }
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const problem = step === 1 ? eventError() ?? deadlineError() : step === 3 ? teamError() : undefined;
+  function submit(submission: FormEvent<HTMLFormElement>) {
+    submission.preventDefault();
+    const problem = step === 1 ? eventError() ?? deadlineError(deadline, event) : step === 3 ? teamError() : undefined;
     if (problem) {
       fail(problem);
       return;
@@ -336,6 +350,15 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
             )}
             {step === 2 && (
               <>
+                <Field label="Post title (optional)">
+                  <input {...control("title", titleHintId)} type="text" className={field} maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} />
+                </Field>
+                <p id={titleHintId} className="text-xs text-gray-600">
+                  {event ? `Leave empty to use “${generatedTitle(event.name)}”.` : "Leave empty to use the hackathon’s name."}
+                </p>
+                <Field label="Short description (optional)">
+                  <textarea {...control("description")} className={field} rows={3} maxLength={4000} value={description} onChange={(e) => setDescription(e.target.value)} />
+                </Field>
                 <CatalogPicker label="Interested tracks / Sponsor tracks" control={control("interests")} options={tracks} selected={selectedTracks} onChange={setTracks} />
                 <Field label="Project ideas (optional)">
                   <textarea {...control("project_ideas")} className={field} rows={5} maxLength={2000} value={ideas} onChange={(e) => setIdeas(e.target.value)} />
@@ -348,7 +371,11 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
                 <Field label="Spots remaining">
                   <input {...control("team_capacity")} type="number" className={field} min={1} max={11} required value={spots} onChange={(e) => setSpots(e.target.value)} />
                 </Field>
-                <CatalogPicker label="Preferred skills" control={control("skills")} options={skills} selected={selectedSkills} onChange={setSkills} />
+                <CatalogPicker label="Required skills (optional)" control={control("required_skills", `${formId}-required_skills-hint`)}
+                  hint="Students missing any of these won’t be suggested to you. If a skill is only nice to have, add it as preferred."
+                  options={skills.filter(({ slug }) => !preferredSkills.includes(slug))} selected={requiredSkills} onChange={setRequiredSkills} />
+                <CatalogPicker label="Preferred skills" control={control("skills")}
+                  options={skills.filter(({ slug }) => !requiredSkills.includes(slug))} selected={preferredSkills} onChange={setPreferredSkills} />
               </>
             )}
             {step === 4 && (

@@ -9,6 +9,7 @@ export type EventEntry = CatalogEntry & {
 export type OwnPost = {
   id: string;
   title: string;
+  description: string;
   event: CatalogEntry | null;
   status: string;
   is_owner: boolean;
