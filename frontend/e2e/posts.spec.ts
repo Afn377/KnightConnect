@@ -155,11 +155,14 @@ test("an owner publishes a post, finds teammates, edits it, and closes it", asyn
     await expect(page.getByRole("button", { name: `Remove ${SKILL}` })).toBeVisible();
     await spots.fill("2");
     await screenshots(page, "posts-edit");
+    const loadsBeforeSaving = matchLoads;
     await page.getByRole("button", { name: "Save changes" }).click();
     const savedMessage = page.getByRole("status").filter({ hasText: "Changes saved." });
     await savedMessage.getByRole("link", { name: "Back to managing this post" }).click();
     await expect(page.getByRole("heading", { name: `${TITLE} 2`, level: 1 })).toBeVisible();
     await expect(team.getByText("2 of 4 confirmed · 2 spots left")).toBeVisible();
+    // The edit can change who fits, so earlier suggestions aren't reused.
+    await expect.poll(() => matchLoads).toBe(loadsBeforeSaving + 1);
   });
 
   await test.step("answers a waiting request", async () => {

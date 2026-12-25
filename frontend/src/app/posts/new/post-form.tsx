@@ -3,6 +3,7 @@
 import { Check, CircleCheck, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { forgetSuggestions } from "@/lib/suggestions";
 import { postsApi, PostsApiError, type CatalogEntry, type EventEntry, type OwnPost } from "../posts-api";
 
 const steps = ["Choose a hackathon", "Project Interests", "Teammates Needed", "Availability"];
@@ -267,6 +268,7 @@ export function PostForm({ post, events, tracks, roles, skills }: {
       setSaved(result);
       if (saved && publish) await postsApi<OwnPost>(`opportunities/${saved.id}/publish/`, { method: "POST" });
       setSavedAnswers(answers);
+      forgetSuggestions();
       if (publish) {
         setPublished(true);
         confirmation.current?.showModal();

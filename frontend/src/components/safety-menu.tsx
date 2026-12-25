@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { Dialog } from "@/components/dialog";
 import { api } from "@/lib/api";
+import { forgetSuggestions } from "@/lib/suggestions";
 
 const REASONS = [
   { value: "spam", label: "Spam" },
@@ -84,6 +85,7 @@ export function SafetyMenu({ studentId, name, opportunityId, onBlocked }: {
     setError("");
     try {
       await api(path, { method: "POST", body: JSON.stringify(body) });
+      if (next === "blocked") forgetSuggestions();
       setStep(next);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Something went wrong. Please try again.");
