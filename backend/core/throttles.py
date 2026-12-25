@@ -52,3 +52,12 @@ class EmailRateThrottle(ThrottleMixin, throttling.SimpleRateThrottle):
             return None
         ident = hashlib.sha256(email.encode()).hexdigest()
         return self.cache_format % {"scope": self.scope, "ident": ident}
+
+
+class AdminLoginThrottle(ThrottleMixin, throttling.SimpleRateThrottle):
+    """Limit password attempts on the admin site by IP."""
+
+    scope = "admin_login"
+
+    def get_counter_key(self, request, view):
+        return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
