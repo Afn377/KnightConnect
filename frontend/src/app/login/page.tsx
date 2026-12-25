@@ -20,10 +20,7 @@ function destination(student: Student, next: string | null) {
 }
 
 function authError(error: unknown) {
-  if (!(error instanceof ApiError)) return "Something went wrong. Please try again.";
-  if (error.status !== 429) return error.message;
-  const minutes = Math.ceil(Number(error.message.match(/(\d+) second/)?.[1]) / 60);
-  return `Too many tries. Please wait ${minutes ? `${minutes} ${minutes === 1 ? "minute" : "minutes"}` : "a while"} and try again.`;
+  return error instanceof ApiError ? error.message : "Something went wrong. Please try again.";
 }
 
 function LoginForm() {

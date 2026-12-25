@@ -23,6 +23,22 @@ function firstMessage(body: unknown): string | undefined {
   return undefined;
 }
 
+function waitTime(seconds: number) {
+  const [count, unit] = seconds > 3600 ? [Math.ceil(seconds / 3600), "hour"] : [Math.ceil(seconds / 60), "minute"];
+  return count ? `${count} ${unit}${count === 1 ? "" : "s"}` : "a while";
+}
+
+/** What to tell a student about an error answer, in place of the framework's own wording. */
+export function errorText(status: number, body: unknown) {
+  const message = status < 500 ? firstMessage(body) : undefined;
+  if (status === 401) return "You’ve been signed out. Sign in again to continue.";
+  if (status === 404) return "This is no longer available.";
+  if (status === 429) {
+    return `Too many tries. Please wait ${waitTime(Number(message?.match(/(\d+) second/)?.[1]))} and try again.`;
+  }
+  return message ?? "Could not complete the request. Please try again.";
+}
+
 /**
  * Calls the KnightConnect API with the session cookie, adding the CSRF token to writes.
  * `path` is relative to /api/, for example `api<Me>("me/")`.
@@ -47,9 +63,6 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
 
   // Deletes and sign-out answer 204 with no body.
   const body = await response.json().catch(() => null);
-  if (!response.ok) {
-    const fallback = "Could not complete the request. Please try again.";
-    throw new ApiError(response.status < 500 ? firstMessage(body) ?? fallback : fallback, response.status);
-  }
+  if (!response.ok) throw new ApiError(errorText(response.status, body), response.status);
   return body;
 }
