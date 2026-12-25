@@ -131,6 +131,27 @@ test("a student fills in their profile, skill levels and contact methods", async
   await phoneScreenshot(page, "people-profile-phone");
 });
 
+test("a hackathon that has ended can be taken off a profile", async ({ browser }) => {
+  const { page } = await student(browser, "ended", {
+    display_name: "Enda Ded", skills: [{ skill: "python", proficiency: "advanced" }],
+    event_availability: [{ event: EVENT, full_event: true, windows: [] }],
+  });
+  // The API lists only hackathons that haven't ended.
+  await page.route("**/api/events/", (route) => route.fulfill({ json: [] }));
+  await page.goto("/profile");
+  await page.getByRole("button", { name: "Edit matching context" }).click();
+  const matching = page.getByRole("dialog", { name: "Edit Matching Context" });
+  await matching.getByRole("checkbox", { name: "HackRU Spring 2027 (ended)" }).uncheck();
+  await matching.getByRole("button", { name: "Save Changes" }).click();
+  await expect(matching).toBeHidden();
+  const me = await call<{ interested_events: object[]; skills: object[] }>(page, "GET", "me/");
+  expect(me.interested_events).toEqual([]);
+  expect(me.skills).toHaveLength(1);
+
+  await page.getByRole("button", { name: "Edit matching context" }).click();
+  await expect(matching.getByText("No hackathons are listed right now.")).toBeVisible();
+});
+
 test("a student looks at another student's profile", async ({ browser }) => {
   const viewer = await student(browser, "viewer", { display_name: "Vi Ewer" });
   const events = await call<{ slug: string; starts_at: string }[]>(viewer.page, "GET", "events/");

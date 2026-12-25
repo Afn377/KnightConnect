@@ -92,6 +92,7 @@ type Catalog = {
   roles: CatalogItem[];
   interests: CatalogItem[];
   events: EventOption[];
+  eventsLoaded: boolean;
 };
 
 type ModalType = "profile" | "matching" | "contact" | null;
@@ -225,11 +226,13 @@ function ChoiceGroup({
   options,
   selected,
   onChange,
+  empty = "These options couldn’t be loaded. Close this and reload the page.",
 }: {
   title: string;
   options: CatalogItem[];
   selected: string[];
   onChange: (values: string[]) => void;
+  empty?: string;
 }) {
   function toggle(slug: string) {
     if (selected.includes(slug)) {
@@ -245,7 +248,7 @@ function ChoiceGroup({
 
       {options.length === 0 ? (
         <p className="rounded-lg bg-gray-50 p-3 text-sm text-gray-500">
-          These options couldn’t be loaded. Close this and reload the page.
+          {empty}
         </p>
       ) : (
         <div className="grid max-h-40 grid-cols-2 gap-2 overflow-y-auto rounded-lg border border-gray-200 p-3">
@@ -335,6 +338,7 @@ export default function ProfilePage() {
     roles: [],
     interests: [],
     events: [],
+    eventsLoaded: false,
   });
 
   const [loading, setLoading] = useState(true);
@@ -408,6 +412,7 @@ export default function ProfilePage() {
             eventsResult.status === "fulfilled"
               ? catalogItems(eventsResult.value)
               : [],
+          eventsLoaded: eventsResult.status === "fulfilled",
         });
 
         setContactsFailed(contactsResult.status === "rejected");
@@ -488,6 +493,15 @@ export default function ProfilePage() {
     setSaveError("");
     setActiveModal("contact");
   }
+
+  // The API lists only hackathons that haven't ended. One chosen before it ended is added
+  // here, or it could never be unticked.
+  const endedHackathons = (profile?.interested_events ?? [])
+    .filter((value) => !catalog.events.some(({ slug }) => slug === getSlug(value)))
+    .map((value) => ({
+      slug: getSlug(value),
+      name: `${displaySlug(value, [])} (ended)`,
+    }));
 
   // The API keeps one contact method of each kind.
   const unusedKinds = CONTACT_OPTIONS.filter(
@@ -763,7 +777,8 @@ export default function ProfilePage() {
                 hasMatching={
                   !!profile.skills.length &&
                   !!profile.preferred_roles.length &&
-                  !!profile.interested_events.length
+                  (!!profile.interested_events.length ||
+                    (catalog.eventsLoaded && !catalog.events.length))
                 }
               />
             </Suspense>
@@ -1162,7 +1177,8 @@ export default function ProfilePage() {
 
           <ChoiceGroup
             title="Interested Hackathons"
-            options={catalog.events}
+            options={catalog.eventsLoaded ? [...catalog.events, ...endedHackathons] : []}
+            empty={catalog.eventsLoaded ? "No hackathons are listed right now. Check back later." : undefined}
             selected={draftMatching.hackathons}
             onChange={(hackathons) =>
               setDraftMatching((prev) => ({
