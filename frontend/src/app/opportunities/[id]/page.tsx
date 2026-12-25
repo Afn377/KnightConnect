@@ -17,6 +17,7 @@ const windowDate = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "
 const windowTime = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
 
 type Details = Opportunity & {
+  match: { meets_requirements: boolean } | null;
   my_request?: { id: string; status: string } | null;
   owner: { id: string };
   opportunity_type: string;
@@ -201,6 +202,12 @@ function OpportunityDetails() {
                     </ul>
                   ) : <p className="text-gray-700">No match explanations for this post.</p>}
                 </section>
+              )}
+              {post.match?.meets_requirements === false && !!required?.length && !post.my_request && (
+                <p className="mb-4 border-b border-(--color-scarlet-border) pb-4 text-gray-700">
+                  Your profile doesn’t cover everything this post requires. Compare its required skills and availability
+                  with <Link href="/profile" className="text-(--color-scarlet-dark) underline">your profile</Link>. You can still send a request.
+                </p>
               )}
               <h2 className="font-bold">Team status</h2>
               <p className="mt-1 text-gray-700">{post.confirmed} of {post.team_capacity} teammates confirmed</p>
