@@ -781,7 +781,7 @@ export default function ProfilePage() {
           >
             {pageError}
 
-            <Link href="/login" className="ml-2 font-bold underline">
+            <Link href="/login?next=%2Fprofile" className="ml-2 font-bold underline">
               Login
             </Link>
           </div>
