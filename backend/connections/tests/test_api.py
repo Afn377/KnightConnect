@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.core import mail
+from django.test import override_settings
 from django.utils import timezone
 
 from accounts.models import ContactMethod
@@ -184,6 +185,72 @@ class SendRequestTests(RequestFixtures, APITestCase):
 
     def test_requires_authentication(self):
         self.assertEqual(self.send().status_code, 401)
+
+
+class NewRequestEmailTests(RequestFixtures, APITestCase):
+    """The recipient hears about a join request or invite by email, not only in the app."""
+
+    url = "/api/requests/"
+
+    def setUp(self):
+        super().setUp()
+        self.make_world()
+        self.student.contact_methods.create(kind="discord", value="student#1")
+
+    @override_settings(FRONTEND_URL="https://knightconnect.example/")
+    def test_owner_is_told_about_a_join_request(self):
+        self.login(self.student)
+        self.client.post(
+            self.url,
+            {"opportunity": str(self.opportunity.id), "role": "backend-developer", "message": "I know Django!"},
+            format="json",
+        )
+
+        [message] = mail.outbox
+        self.assertEqual(message.to, [self.owner.email])
+        self.assertEqual(message.subject, "Student wants to join HackRU Teammates Needed")
+        self.assertIn("Backend developer", message.body)
+        self.assertIn("I know Django!", message.body)
+        self.assertIn("https://knightconnect.example/requests\n", message.body)
+        self.assertNotIn("student#1", message.body)
+        self.assertNotIn(self.student.email, message.body)
+
+    def test_student_is_told_about_an_invite(self):
+        self.login(self.owner)
+        self.client.post(
+            self.url, {"opportunity": str(self.opportunity.id), "recipient": str(self.student.id)}, format="json"
+        )
+
+        [message] = mail.outbox
+        self.assertEqual(message.to, [self.student.email])
+        self.assertEqual(message.subject, "Owner invited you to HackRU Teammates Needed")
+
+    def test_sender_without_a_name_is_not_identified_by_email_address(self):
+        self.student.display_name = ""
+        self.student.save()
+        self.login(self.student)
+
+        self.client.post(self.url, {"opportunity": str(self.opportunity.id)}, format="json")
+
+        self.assertTrue(mail.outbox[0].subject.startswith("A Rutgers student wants to join"))
+        self.assertNotIn(self.student.email, mail.outbox[0].body)
+
+    def test_nothing_is_sent_when_the_request_is_rejected(self):
+        self.make_request()
+        self.login(self.student)
+
+        self.client.post(self.url, {"opportunity": str(self.opportunity.id)}, format="json")
+
+        self.assertEqual(mail.outbox, [])
+
+    @override_settings(EMAIL_BACKEND="core.testing.BrokenEmailBackend")
+    def test_request_is_sent_even_if_the_email_fails(self):
+        self.login(self.student)
+
+        with self.assertLogs("core.email", "ERROR"):
+            response = self.client.post(self.url, {"opportunity": str(self.opportunity.id)}, format="json")
+
+        self.assertEqual(response.status_code, 201)
 
 
 class ListRequestsTests(RequestFixtures, APITestCase):

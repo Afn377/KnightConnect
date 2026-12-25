@@ -84,6 +84,9 @@ Use the pooled `DATABASE_URL` for Django runtime traffic and the direct
 `DATABASE_URL_UNPOOLED` as `DATABASE_URL` when running migrations. From the repo
 root, `npm run build` builds the Next.js frontend.
 
+Set `FRONTEND_URL` to the deployed frontend's address so links in emails open
+the right site.
+
 ### Tests
 
 ```bash
@@ -139,7 +142,7 @@ conflicts, 429 when rate limited, and 503 when a sign-in code could not be email
 | GET | `/opportunities/{id}/team/` | Confirmed team, for the owner and members |
 | GET | `/opportunities/{id}/matches/` | Ranked candidates for the owner |
 | GET | `/recommendations/` | Ranked opportunities for the signed-in student |
-| GET, POST | `/requests/` | List with tab counts (`box`, `status` comma-separated, `opportunity`) or send a join request or invite |
+| GET, POST | `/requests/` | List with tab counts (`box`, `status` comma-separated, `opportunity`) or send a join request or invite, which emails the recipient |
 | GET | `/requests/{id}/` | View a request; includes contact details once accepted |
 | POST | `/requests/{id}/accept/`, `/decline/`, `/cancel/` | Respond to or withdraw a request |
 | POST | `/requests/{id}/feedback/` | Rate whether an accepted connection helped |

@@ -1,3 +1,5 @@
+from django.conf import settings
+
 from accounts.models import ContactMethod
 from core.email import send_notification
 
@@ -30,3 +32,24 @@ def send_connection_accepted_emails(connection_request):
             ),
             recipient=person.email,
         )
+
+
+def send_new_request_email(connection_request):
+    """Tell the recipient a join request or invite is waiting, without the sender's contact details."""
+    sender = connection_request.sender.display_name or "A Rutgers student"
+    title = connection_request.opportunity.title
+    joining = connection_request.kind == connection_request.Kind.JOIN
+    action = "wants to join" if joining else "invited you to"
+
+    lines = [f"Hi {connection_request.recipient.display_name or 'there'},", f"{sender} {action} \"{title}\"."]
+    if connection_request.opportunity_role:
+        lines.append(f"Role: {connection_request.opportunity_role.role.name}")
+    if connection_request.message:
+        lines.append(f"Their message:\n{connection_request.message}")
+    lines.append(f"Accept or decline on your Requests page:\n{settings.FRONTEND_URL.rstrip('/')}/requests")
+    lines.append("You'll both see each other's contact details once you accept.")
+    send_notification(
+        subject=f"{sender} {action} {title}",
+        message="\n\n".join(lines),
+        recipient=connection_request.recipient.email,
+    )

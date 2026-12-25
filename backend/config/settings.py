@@ -238,6 +238,9 @@ DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "KnightConnect <no-rep
 
 # KnightConnect
 
+# Where students open the app, for links in emails.
+FRONTEND_URL = os.environ.get("FRONTEND_URL", "http://localhost:3000")
+
 ALLOWED_EMAIL_DOMAINS = env_list(
     "ALLOWED_EMAIL_DOMAINS", "rutgers.edu,scarletmail.rutgers.edu"
 )

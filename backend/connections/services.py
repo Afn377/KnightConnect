@@ -7,7 +7,7 @@ from core.exceptions import Conflict
 from opportunities.models import Opportunity
 from opportunities.services import close_opportunity
 
-from .emails import send_connection_accepted_emails
+from .emails import send_connection_accepted_emails, send_new_request_email
 from .models import ConnectionFeedback, ConnectionRequest
 
 
@@ -54,6 +54,7 @@ def send_request(*, opportunity, sender, recipient, kind, opportunity_role=None,
         connection_request=request,
         kind=kind,
     )
+    send_new_request_email(request)
     return request
 
 
