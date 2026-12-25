@@ -5,6 +5,7 @@ import { Dialog } from "@/components/dialog";
 import { Navbar } from "@/components/navbar";
 import { getInitials, RequestCard } from "@/components/request-card";
 import { api, ApiError } from "@/lib/api";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -180,7 +181,7 @@ export default function RequestsPage() {
   const [activeTab, setActiveTab] = useState<Tab>("received");
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
-  const [result, setResult] = useState<{ key: string; data?: RequestsResponse; error?: string }>();
+  const [result, setResult] = useState<{ key: string; data?: RequestsResponse; error?: string; signedOut?: boolean }>();
   const [counts, setCounts] = useState<RequestsResponse["counts"]>();
   const [actionError, setActionError] = useState<{ id: string; message: string }>();
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -215,7 +216,9 @@ export default function RequestsPage() {
           return;
         }
         if (response.status === 401 || response.status === 403) {
-          throw new Error("Please log in to view your connection requests.");
+          setCounts(undefined);
+          setResult({ key, error: "Please log in to view your connection requests.", signedOut: true });
+          return;
         }
         if (!response.ok) throw new Error(await getErrorMessage(response));
 
@@ -309,13 +312,19 @@ export default function RequestsPage() {
           >
             <p>{error}</p>
 
-            <button
-              type="button"
-              onClick={refreshRequests}
-              className="mt-2 font-semibold underline"
-            >
-              Try again
-            </button>
+            {current?.signedOut ? (
+              <Link href="/login?next=%2Frequests" className="mt-2 inline-block font-semibold underline">
+                Sign in
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={refreshRequests}
+                className="mt-2 font-semibold underline"
+              >
+                Try again
+              </button>
+            )}
           </div>
         )}
 
