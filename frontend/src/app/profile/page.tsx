@@ -3,6 +3,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { UserRound } from "lucide-react";
+import { BlockedStudents } from "@/components/blocked-students";
+import { DeleteAccount } from "@/components/delete-account";
+import { Dialog } from "@/components/dialog";
+import { InviteSwitch } from "@/components/invite-switch";
 import { Navbar } from "@/components/navbar";
 import {
   EventAvailabilityEditor,
@@ -11,7 +15,7 @@ import {
   type EventOption,
   type SavedAvailability,
 } from "@/components/event-availability-editor";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -22,6 +26,15 @@ const YEAR_OPTIONS = [
   { value: "senior", label: "Senior" },
   { value: "grad", label: "Graduate Student" },
 ];
+
+const LEVEL_OPTIONS = [
+  { value: "beginner", label: "Beginner" },
+  { value: "intermediate", label: "Intermediate" },
+  { value: "advanced", label: "Advanced" },
+];
+
+// The level the API gives a skill when none is chosen.
+const DEFAULT_LEVEL = "intermediate";
 
 const CONTACT_OPTIONS = [
   { value: "discord", label: "Discord" },
@@ -52,6 +65,7 @@ type Profile = {
   major: string | null;
   year: string | null;
   bio: string;
+  open_to_requests: boolean;
   event_availability: SavedAvailability[];
   preferred_roles: CatalogValue[];
   interests: CatalogValue[];
@@ -82,10 +96,12 @@ type Catalog = {
 
 type ModalType = "profile" | "matching" | "contact" | null;
 
-type NewContact = {
+type ContactDraft = {
   localId: number;
   kind: string;
   value: string;
+  is_preferred: boolean;
+  isNew: boolean;
 };
 
 function getCookie(name: string): string {
@@ -183,6 +199,10 @@ function displayYear(value: string | null): string {
   return YEAR_OPTIONS.find((option) => option.value === value)?.label || value;
 }
 
+function displayLevel(value: string): string {
+  return LEVEL_OPTIONS.find((option) => option.value === value)?.label || value;
+}
+
 function displaySlug(value: CatalogValue, options: CatalogItem[]): string {
   const slug = getSlug(value);
   const matching = options.find((option) => option.slug === slug);
@@ -247,20 +267,26 @@ function TextField({
   label,
   value,
   onChange,
+  maxLength,
+  type = "text",
   required = false,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  maxLength: number;
+  type?: "text" | "email";
   required?: boolean;
 }) {
   return (
     <label className="block text-sm font-semibold">
       {label}
       <input
+        type={type}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         required={required}
+        maxLength={maxLength}
         className="mt-2 w-full rounded-md border border-gray-300 bg-white px-3 py-2 font-normal outline-none focus:border-[#CC0033]"
       />
     </label>
@@ -333,70 +359,42 @@ function Modal({
   children: ReactNode;
 }) {
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !saving) {
-          onClose();
-        }
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl"
+    <Dialog title={title} onClose={onClose} busy={saving} wide>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void onSave();
+        }}
+        className="space-y-5"
       >
-        <div className="mb-5 flex items-center justify-between">
-          <h2 className="text-xl font-bold">{title}</h2>
+        {children}
 
+        {error && (
+          <p role="alert" className="text-sm font-medium text-red-600">
+            {error}
+          </p>
+        )}
+
+        <div className="flex justify-end gap-3 pt-4">
           <button
             type="button"
             onClick={onClose}
             disabled={saving}
-            aria-label="Close"
-            className="text-2xl text-gray-500"
+            className="rounded-md border border-gray-300 px-4 py-2 text-sm"
           >
-            ×
+            Cancel
+          </button>
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded-md bg-[#CC0033] px-5 py-2 text-sm font-medium text-white disabled:opacity-60"
+          >
+            {saving ? "Saving..." : "Save Changes"}
           </button>
         </div>
-
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void onSave();
-          }}
-          className="space-y-5"
-        >
-          {children}
-
-          {error && (
-            <p role="alert" className="text-sm font-medium text-red-600">
-              {error}
-            </p>
-          )}
-
-          <div className="flex justify-end gap-3 pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={saving}
-              className="rounded-md border border-gray-300 px-4 py-2 text-sm"
-            >
-              Cancel
-            </button>
-
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-md bg-[#CC0033] px-5 py-2 text-sm font-medium text-white disabled:opacity-60"
-            >
-              {saving ? "Saving..." : "Save Changes"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </Dialog>
   );
 }
 
@@ -414,6 +412,7 @@ export default function ProfilePage() {
   });
 
   const [loading, setLoading] = useState(true);
+  const [retry, setRetry] = useState(0);
   const [pageError, setPageError] = useState("");
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -429,77 +428,75 @@ export default function ProfilePage() {
 
   const [draftMatching, setDraftMatching] = useState({
     skills: [] as string[],
+    levels: {} as Record<string, string>,
     roles: [] as string[],
     tracks: [] as string[],
     hackathons: [] as string[],
     availability: [] as AvailabilityDraft[],
   });
 
-  const [draftContacts, setDraftContacts] = useState<Record<string, string>>(
-    {},
-  );
-
-  const [newContacts, setNewContacts] = useState<NewContact[]>([]);
-
-  const loadProfile = useCallback(async () => {
-    setLoading(true);
-    setPageError("");
-
-    try {
-      const me = await apiRequest<Profile>("/api/me/");
-      setProfile(me);
-
-      const [
-        skillsResult,
-        rolesResult,
-        interestsResult,
-        eventsResult,
-        contactsResult,
-      ] = await Promise.allSettled([
-        apiRequest<CatalogResponse>("/api/skills/"),
-        apiRequest<CatalogResponse>("/api/roles/"),
-        apiRequest<CatalogResponse>("/api/interests/"),
-        apiRequest<CatalogResponse<EventOption>>("/api/events/"),
-        apiRequest<ContactMethod[]>("/api/me/contact-methods/"),
-      ]);
-
-      setCatalog({
-        skills:
-          skillsResult.status === "fulfilled"
-            ? catalogItems(skillsResult.value)
-            : [],
-        roles:
-          rolesResult.status === "fulfilled"
-            ? catalogItems(rolesResult.value)
-            : [],
-        interests:
-          interestsResult.status === "fulfilled"
-            ? catalogItems(interestsResult.value)
-            : [],
-        events:
-          eventsResult.status === "fulfilled"
-            ? catalogItems(eventsResult.value)
-            : [],
-      });
-
-      setContacts(
-        contactsResult.status === "fulfilled" &&
-          Array.isArray(contactsResult.value)
-          ? contactsResult.value
-          : [],
-      );
-    } catch (error) {
-      setPageError(
-        error instanceof Error ? error.message : "Could not load profile.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const [contactsFailed, setContactsFailed] = useState(false);
+  const [draftContacts, setDraftContacts] = useState<ContactDraft[]>([]);
+  const addContactButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
+    async function loadProfile() {
+      try {
+        const me = await apiRequest<Profile>("/api/me/");
+        setPageError("");
+        setProfile(me);
+
+        const [
+          skillsResult,
+          rolesResult,
+          interestsResult,
+          eventsResult,
+          contactsResult,
+        ] = await Promise.allSettled([
+          apiRequest<CatalogResponse>("/api/skills/"),
+          apiRequest<CatalogResponse>("/api/roles/"),
+          apiRequest<CatalogResponse>("/api/interests/"),
+          apiRequest<CatalogResponse<EventOption>>("/api/events/"),
+          apiRequest<ContactMethod[]>("/api/me/contact-methods/"),
+        ]);
+
+        setCatalog({
+          skills:
+            skillsResult.status === "fulfilled"
+              ? catalogItems(skillsResult.value)
+              : [],
+          roles:
+            rolesResult.status === "fulfilled"
+              ? catalogItems(rolesResult.value)
+              : [],
+          interests:
+            interestsResult.status === "fulfilled"
+              ? catalogItems(interestsResult.value)
+              : [],
+          events:
+            eventsResult.status === "fulfilled"
+              ? catalogItems(eventsResult.value)
+              : [],
+        });
+
+        setContactsFailed(contactsResult.status === "rejected");
+        setContacts(
+          contactsResult.status === "fulfilled" &&
+            Array.isArray(contactsResult.value)
+            ? contactsResult.value
+            : [],
+        );
+      } catch (error) {
+        setPageError(
+          error instanceof Error ? error.message : "Could not load profile.",
+        );
+      } finally {
+        setLoading(false);
+      }
+    }
+
     void loadProfile();
-  }, [loadProfile]);
+  }, [retry]);
 
   function openProfileEditor() {
     if (!profile) return;
@@ -520,6 +517,12 @@ export default function ProfilePage() {
 
     setDraftMatching({
       skills: (profile.skills || []).map((item) => getSlug(item.skill)),
+      levels: Object.fromEntries(
+        (profile.skills || []).map((item) => [
+          getSlug(item.skill),
+          item.proficiency,
+        ]),
+      ),
       roles: (profile.preferred_roles || []).map(getSlug),
       tracks: (profile.interests || []).map(getSlug),
       hackathons: (profile.interested_events || []).map(getSlug),
@@ -537,41 +540,59 @@ export default function ProfilePage() {
   }
 
   function openContactEditor() {
-    const drafts: Record<string, string> = {};
-
-    contacts.forEach((method) => {
-      drafts[String(method.id)] = method.value;
-    });
-
-    setDraftContacts(drafts);
-    setNewContacts([]);
+    setDraftContacts(
+      contacts.map(({ id, kind, value, is_preferred }) => ({
+        localId: id,
+        kind,
+        value,
+        is_preferred,
+        isNew: false,
+      })),
+    );
     setSaveError("");
     setActiveModal("contact");
   }
 
+  // The API keeps one contact method of each kind.
+  const unusedKinds = CONTACT_OPTIONS.filter(
+    ({ value }) => !draftContacts.some(({ kind }) => kind === value),
+  );
+
   function addContactMethod() {
-    setNewContacts((previous) => [
+    setDraftContacts((previous) => [
       ...previous,
       {
-        localId: Date.now() + previous.length,
-        kind: "discord",
+        localId: Date.now(),
+        kind: unusedKinds[0].value,
         value: "",
+        is_preferred: false,
+        isNew: true,
       },
     ]);
   }
 
-  function updateNewContact(localId: number, changes: Partial<NewContact>) {
-    setNewContacts((previous) =>
+  function updateContact(localId: number, changes: Partial<ContactDraft>) {
+    setDraftContacts((previous) =>
       previous.map((method) =>
         method.localId === localId ? { ...method, ...changes } : method,
       ),
     );
   }
 
-  function removeNewContact(localId: number) {
-    setNewContacts((previous) =>
+  function preferContact(localId: number) {
+    setDraftContacts((previous) =>
+      previous.map((method) => ({
+        ...method,
+        is_preferred: method.localId === localId,
+      })),
+    );
+  }
+
+  function removeContact(localId: number) {
+    setDraftContacts((previous) =>
       previous.filter((method) => method.localId !== localId),
     );
+    addContactButton.current?.focus();
   }
 
   async function updatePhoto(file?: File) {
@@ -602,6 +623,10 @@ export default function ProfilePage() {
 
   async function saveProfile() {
     if (saving) return;
+    if (!draftProfile.display_name.trim()) {
+      setSaveError("Enter your name.");
+      return;
+    }
     setSaving(true);
     setSaveError("");
 
@@ -648,19 +673,12 @@ export default function ProfilePage() {
     setSaveError("");
 
     try {
-      const existing = new Map(
-        (profile.skills || []).map((item) => [
-          getSlug(item.skill),
-          item.proficiency,
-        ]),
-      );
-
       const updated = await apiRequest<Profile>("/api/me/", {
         method: "PATCH",
         body: JSON.stringify({
           skills: draftMatching.skills.map((skill) => ({
             skill,
-            proficiency: existing.get(skill) || "beginner",
+            proficiency: draftMatching.levels[skill] || DEFAULT_LEVEL,
           })),
           preferred_roles: draftMatching.roles,
           interests: draftMatching.tracks,
@@ -682,52 +700,49 @@ export default function ProfilePage() {
   }
 
   async function saveContacts() {
+    if (saving) return;
+    const empty = draftContacts.find(({ value }) => !value.trim());
+    if (empty) {
+      setSaveError(
+        `Please enter a value for ${contactLabel(empty.kind)}, or remove it.`,
+      );
+      return;
+    }
+
     setSaving(true);
     setSaveError("");
+    const path = "/api/me/contact-methods/";
 
     try {
-      // Update existing contact methods.
-      for (const method of contacts) {
-        const nextValue = (draftContacts[String(method.id)] || "").trim();
+      // Compare with what is saved now, so trying again after a failure
+      // part way continues from there and never adds a method twice.
+      const saved = await apiRequest<ContactMethod[]>(path);
 
-        if (nextValue !== method.value) {
-          await apiRequest(`/api/me/contact-methods/${method.id}/`, {
-            method: "PATCH",
-            body: JSON.stringify({
-              value: nextValue,
-            }),
-          });
+      for (const method of saved) {
+        const removed =
+          contacts.some(({ kind }) => kind === method.kind) &&
+          !draftContacts.some(({ kind }) => kind === method.kind);
+
+        if (removed) {
+          await apiRequest(`${path}${method.id}/`, { method: "DELETE" });
         }
       }
 
-      // Create newly added contact methods.
-      for (const method of newContacts) {
-        const value = method.value.trim();
+      for (const { kind, value, is_preferred } of draftContacts) {
+        const current = saved.find((method) => method.kind === kind);
+        const body = JSON.stringify({ kind, value: value.trim(), is_preferred });
 
-        if (!value) {
-          throw new Error(
-            `Please enter a value for ${contactLabel(
-              method.kind,
-            )}, or remove the empty contact method.`,
-          );
+        if (!current) {
+          await apiRequest(path, { method: "POST", body });
+        } else if (
+          current.value !== value.trim() ||
+          current.is_preferred !== is_preferred
+        ) {
+          await apiRequest(`${path}${current.id}/`, { method: "PATCH", body });
         }
-
-        await apiRequest<ContactMethod>("/api/me/contact-methods/", {
-          method: "POST",
-          body: JSON.stringify({
-            kind: method.kind,
-            value,
-          }),
-        });
       }
 
-      // Refresh the saved contact methods.
-      const updated = await apiRequest<ContactMethod[]>(
-        "/api/me/contact-methods/",
-      );
-
-      setContacts(updated);
-      setNewContacts([]);
+      setContacts(await apiRequest<ContactMethod[]>(path));
       setActiveModal(null);
     } catch (error) {
       setSaveError(
@@ -735,6 +750,8 @@ export default function ProfilePage() {
           ? error.message
           : "Could not save contact details.",
       );
+      // Some of the changes may have been saved, so show what is there now.
+      await apiRequest<ContactMethod[]>(path).then(setContacts, () => undefined);
     } finally {
       setSaving(false);
     }
@@ -782,7 +799,7 @@ export default function ProfilePage() {
           >
             {pageError}
 
-            <Link href="/login" className="ml-2 font-bold underline">
+            <Link href="/login?next=%2Fprofile" className="ml-2 font-bold underline">
               Login
             </Link>
           </div>
@@ -791,7 +808,11 @@ export default function ProfilePage() {
         {!loading && !profile && (
           <button
             type="button"
-            onClick={() => void loadProfile()}
+            onClick={() => {
+              setLoading(true);
+              setPageError("");
+              setRetry((value) => value + 1);
+            }}
             className="rounded-md bg-[#CC0033] px-5 py-2 text-white"
           >
             Try Again
@@ -834,6 +855,13 @@ export default function ProfilePage() {
               )}
             </section>
 
+            <InviteSwitch
+              open={profile.open_to_requests}
+              onSaved={(open_to_requests) =>
+                setProfile((current) => current && { ...current, open_to_requests })
+              }
+            />
+
             {/* Matching Context */}
             <section className="mb-6 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
               <h2 className="text-lg font-bold">Matching Context</h2>
@@ -846,8 +874,9 @@ export default function ProfilePage() {
               <div className="grid gap-4 md:grid-cols-2">
                 <InfoBox
                   title="Skills"
-                  items={(profile.skills || []).map((item) =>
-                    displaySlug(item.skill, catalog.skills),
+                  items={(profile.skills || []).map(
+                    (item) =>
+                      `${displaySlug(item.skill, catalog.skills)} · ${displayLevel(item.proficiency)}`,
                   )}
                 />
 
@@ -928,9 +957,26 @@ export default function ProfilePage() {
                   </div>
                 ))}
 
-                {contacts.length === 0 && (
-                  <div className="rounded-lg bg-gray-50 p-4 text-sm text-gray-400">
-                    No sharing contact methods added yet.
+                {contacts.length === 0 && !contactsFailed && (
+                  <div className="rounded-lg bg-gray-50 p-4 text-sm text-gray-700 md:col-span-2">
+                    You haven’t added any contact methods, so your Rutgers email
+                    is what gets shared. Add one to share that instead.
+                  </div>
+                )}
+
+                {contactsFailed && (
+                  <div
+                    role="alert"
+                    className="rounded-lg bg-gray-50 p-4 text-sm text-gray-700 md:col-span-2"
+                  >
+                    Could not load your contact methods.
+                    <button
+                      type="button"
+                      onClick={() => setRetry((value) => value + 1)}
+                      className="ml-2 font-semibold text-[#CC0033] underline"
+                    >
+                      Try again
+                    </button>
                   </div>
                 )}
               </div>
@@ -947,9 +993,12 @@ export default function ProfilePage() {
               </div>
 
               <div className="mt-6 flex justify-end">
-                <EditButton onClick={openContactEditor} />
+                {!contactsFailed && <EditButton onClick={openContactEditor} />}
               </div>
             </section>
+
+            <BlockedStudents />
+            <DeleteAccount />
           </>
         )}
 
@@ -1004,6 +1053,7 @@ export default function ProfilePage() {
           </section>
           <TextField
             label="Name"
+            maxLength={80}
             value={draftProfile.display_name}
             onChange={(value) =>
               setDraftProfile((prev) => ({
@@ -1016,6 +1066,7 @@ export default function ProfilePage() {
 
           <TextField
             label="Major"
+            maxLength={100}
             value={draftProfile.major}
             onChange={(value) =>
               setDraftProfile((prev) => ({
@@ -1058,6 +1109,7 @@ export default function ProfilePage() {
                 }))
               }
               rows={3}
+              maxLength={1000}
               className="mt-2 w-full rounded-md border border-gray-300 bg-white px-3 py-2 font-normal outline-none focus:border-[#CC0033]"
               placeholder="Tell teammates a little about yourself..."
             />
@@ -1075,7 +1127,7 @@ export default function ProfilePage() {
           error={saveError}
         >
           <p className="text-sm text-gray-500">
-            Select the skills, roles, tracks, and hackathons you're interested
+            Select the skills, roles, tracks, and hackathons you’re interested
             in.
           </p>
 
@@ -1090,6 +1142,52 @@ export default function ProfilePage() {
               }))
             }
           />
+
+          {draftMatching.skills.length > 0 && (
+            <div>
+              <h3 className="text-sm font-semibold">Skill Levels</h3>
+              <p className="mb-3 mt-1 text-xs text-gray-600">
+                Matching counts stronger skills for more, and other students
+                see these levels.
+              </p>
+              <ul className="space-y-2 rounded-lg border border-gray-200 p-3">
+                {draftMatching.skills.map((slug) => {
+                  const skill = displaySlug(
+                    profile?.skills.find((item) => getSlug(item.skill) === slug)
+                      ?.skill ?? slug,
+                    catalog.skills,
+                  );
+
+                  return (
+                    <li
+                      key={slug}
+                      className="flex items-center justify-between gap-3 text-sm"
+                    >
+                      <span className="min-w-0 break-words">{skill}</span>
+                      <select
+                        aria-label={`${skill} level`}
+                        value={draftMatching.levels[slug] || DEFAULT_LEVEL}
+                        disabled={saving}
+                        onChange={(event) =>
+                          setDraftMatching((prev) => ({
+                            ...prev,
+                            levels: { ...prev.levels, [slug]: event.target.value },
+                          }))
+                        }
+                        className="shrink-0 rounded-md border border-gray-300 bg-white px-2 py-1.5"
+                      >
+                        {LEVEL_OPTIONS.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
 
           <ChoiceGroup
             title="Preferred Roles"
@@ -1159,86 +1257,99 @@ export default function ProfilePage() {
           error={saveError}
         >
           <p className="text-sm text-gray-500">
-            Your Rutgers login email cannot be changed here. You can edit
-            existing contact methods or add new ones.
+            Your Rutgers login email cannot be changed here. It is shared only
+            while you have no contact methods.
           </p>
 
-          {/* Existing methods */}
-          {contacts.length > 0 && (
-            <div className="space-y-4">
-              <h3 className="text-sm font-bold">Existing Contact Methods</h3>
+          {draftContacts.map((method) => {
+            const label = contactLabel(method.kind);
 
-              {contacts.map((method) => (
-                <TextField
-                  key={method.id}
-                  label={contactLabel(method.kind)}
-                  value={draftContacts[String(method.id)] || ""}
-                  onChange={(value) =>
-                    setDraftContacts((prev) => ({
-                      ...prev,
-                      [String(method.id)]: value,
-                    }))
-                  }
-                />
-              ))}
-            </div>
-          )}
-
-          {/* New methods */}
-          <div className="space-y-4">
-            <h3 className="text-sm font-bold">Add New Contact Methods</h3>
-
-            {newContacts.map((method) => (
-              <div
+            return (
+              <fieldset
                 key={method.localId}
+                disabled={saving}
                 className="space-y-3 rounded-lg border border-gray-200 bg-gray-50 p-4"
               >
-                <label className="block text-sm font-semibold">
-                  Contact Type
-                  <select
-                    value={method.kind}
-                    onChange={(event) =>
-                      updateNewContact(method.localId, {
-                        kind: event.target.value,
-                      })
-                    }
-                    className="mt-2 w-full rounded-md border border-gray-300 bg-white px-3 py-2 font-normal"
-                  >
-                    {CONTACT_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <legend className="sr-only">
+                  {method.isNew ? `New contact method: ${label}` : label}
+                </legend>
+
+                {method.isNew && (
+                  <label className="block text-sm font-semibold">
+                    Contact Type
+                    <select
+                      value={method.kind}
+                      onChange={(event) =>
+                        updateContact(method.localId, {
+                          kind: event.target.value,
+                        })
+                      }
+                      className="mt-2 w-full rounded-md border border-gray-300 bg-white px-3 py-2 font-normal"
+                    >
+                      {CONTACT_OPTIONS.filter(
+                        (option) =>
+                          option.value === method.kind ||
+                          unusedKinds.includes(option),
+                      ).map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
 
                 <TextField
-                  label="Username or Link"
-                  value={method.value}
-                  onChange={(value) =>
-                    updateNewContact(method.localId, { value })
+                  label={
+                    !method.isNew
+                      ? label
+                      : method.kind === "email"
+                        ? "Email Address"
+                        : "Username or Link"
                   }
+                  type={method.kind === "email" ? "email" : "text"}
+                  maxLength={200}
+                  value={method.value}
+                  onChange={(value) => updateContact(method.localId, { value })}
                   required
                 />
 
-                <button
-                  type="button"
-                  onClick={() => removeNewContact(method.localId)}
-                  className="text-sm font-semibold text-red-600 hover:underline"
-                >
-                  Remove
-                </button>
-              </div>
-            ))}
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="radio"
+                      name="preferred-contact"
+                      checked={method.is_preferred}
+                      onChange={() => preferContact(method.localId)}
+                      className="accent-[#CC0033]"
+                    />
+                    Preferred, shown first
+                  </label>
 
+                  <button
+                    type="button"
+                    aria-label={`Remove ${label}`}
+                    onClick={() => removeContact(method.localId)}
+                    className="text-sm font-semibold text-red-700 hover:underline"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </fieldset>
+            );
+          })}
+
+          {unusedKinds.length > 0 && (
             <button
+              ref={addContactButton}
               type="button"
+              disabled={saving}
               onClick={addContactMethod}
               className="w-full rounded-md border border-dashed border-[#CC0033] bg-[#FFF5F7] px-4 py-3 text-sm font-semibold text-[#CC0033] hover:bg-[#FCE7EC]"
             >
               + Add Contact Method
             </button>
-          </div>
+          )}
 
           <div className="rounded-lg bg-[#FFF5F7] p-4">
             <p className="text-sm font-semibold text-[#A00028]">

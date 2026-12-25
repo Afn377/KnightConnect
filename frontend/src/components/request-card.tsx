@@ -1,12 +1,17 @@
 "use client";
 
 import { Puzzle } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
+import { StudentAvatar } from "@/components/student-avatar";
 
 type RequestCardProps = {
   name: string;
+  avatarUrl?: string | null;
+  studentHref?: string;
   studentDetails: string;
   opportunity: string;
+  opportunityHref?: string;
   opportunityDetails: string;
   message: string;
   fit: string[];
@@ -14,23 +19,13 @@ type RequestCardProps = {
   statusLabel: string;
   incoming: boolean;
   busy: boolean;
+  error?: string;
+  menu?: ReactNode;
   onAccept: () => void;
   onDecline: () => void;
   onWithdraw: () => void;
   onContact: () => void;
 };
-
-export function getInitials(name: string) {
-  return (
-    name
-      .trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => part.charAt(0))
-      .join("")
-      .toUpperCase() || "KC"
-  );
-}
 
 function statusTagTone(status: string) {
   switch (status) {
@@ -44,6 +39,16 @@ function statusTagTone(status: string) {
     default:
       return "";
   }
+}
+
+/** Links to a student or post. A deleted post keeps its title but has no page to open. */
+export function MaybeLink({ href, children }: { href?: string; children: ReactNode }) {
+  if (!href) return children;
+  return (
+    <Link href={href} className="underline decoration-gray-300 underline-offset-2 hover:text-(--color-scarlet) hover:decoration-current">
+      {children}
+    </Link>
+  );
 }
 
 function ActionButton({
@@ -75,8 +80,11 @@ function ActionButton({
 
 export function RequestCard({
   name,
+  avatarUrl,
+  studentHref,
   studentDetails,
   opportunity,
+  opportunityHref,
   opportunityDetails,
   message,
   fit,
@@ -84,6 +92,8 @@ export function RequestCard({
   statusLabel,
   incoming,
   busy,
+  error,
+  menu,
   onAccept,
   onDecline,
   onWithdraw,
@@ -95,12 +105,10 @@ export function RequestCard({
   return (
     <article className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
       <div className="flex items-start gap-3 border-b border-gray-200 pb-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-(--color-scarlet-soft) text-sm font-bold text-[var(--color-scarlet)]">
-          {getInitials(name)}
-        </div>
+        <StudentAvatar name={name} url={avatarUrl} />
 
         <div className="min-w-0 flex-1">
-          <h3 className="font-bold">{name}</h3>
+          <h3 className="break-words font-bold"><MaybeLink href={studentHref}>{name}</MaybeLink></h3>
           <p className="text-xs text-gray-500">
             {studentDetails}
           </p>
@@ -109,10 +117,11 @@ export function RequestCard({
         <span className={`tag shrink-0 whitespace-nowrap ${statusTagTone(status)}`}>
           {statusLabel}
         </span>
+        {menu}
       </div>
 
       <div className="rounded-lg border border-gray-200 p-2.5">
-        <p className="text-sm font-semibold">{opportunity}</p>
+        <p className="break-words text-sm font-semibold"><MaybeLink href={opportunityHref}>{opportunity}</MaybeLink></p>
         <p className="mt-1 text-xs text-gray-500">{opportunityDetails}</p>
       </div>
 
@@ -139,6 +148,11 @@ export function RequestCard({
       )}
 
       <div className="mt-auto border-t border-gray-200 pt-3">
+        {error && (
+          <p role="alert" className="mb-3 rounded-md border border-red-200 bg-red-50 p-2.5 text-sm text-red-700">
+            {error}
+          </p>
+        )}
         {isHistory ? (
           <div className="rounded-md bg-gray-100 px-3 py-2 text-center text-sm text-gray-500">
             Request {statusLabel.toLowerCase()}

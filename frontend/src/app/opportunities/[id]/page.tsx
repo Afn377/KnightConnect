@@ -2,9 +2,12 @@
 
 import { ArrowLeft, Puzzle } from "lucide-react";
 import Link from "next/link";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams, usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type ReactNode } from "react";
 import { Navbar } from "@/components/navbar";
+import { SafetyMenu } from "@/components/safety-menu";
+import { TeamMembers } from "@/components/team-members";
+import { api } from "@/lib/api";
 import { ConnectButton } from "../connect-button";
 import type { CatalogItem, Opportunity } from "../opportunity-card";
 import { OpportunityPoster } from "../opportunity-poster";
@@ -15,7 +18,11 @@ const windowDate = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "
 const windowTime = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
 
 type Details = Opportunity & {
+  match: { meets_requirements: boolean } | null;
+  my_request?: { id: string; status: string } | null;
+  owner: { id: string };
   opportunity_type: string;
+  location_type: string;
   description: string;
   project_ideas: string;
   required_availability: string;
@@ -24,6 +31,8 @@ type Details = Opportunity & {
   team_capacity: number;
   created_at: string;
 };
+
+const locations: Record<string, string> = { in_person: "In person", virtual: "Virtual", hybrid: "Hybrid" };
 
 function formatTime(time: string) {
   return windowTime.format(new Date(`2000-01-01T${time}:00Z`));
@@ -40,10 +49,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function OpportunityDetails() {
   const { id } = useParams<{ id: string }>();
+  const pathname = usePathname();
   const params = useSearchParams();
-  const fromPosts = params.get("from") === "posts";
+  const from = params.get("from");
   const browseQuery = new URLSearchParams(params.get("browse") ?? "").toString();
-  const backHref = fromPosts ? "/posts" : browseQuery ? `/opportunities?${browseQuery}` : "/opportunities";
+  const back = from === "posts" ? { href: "/posts", label: "Back to posts" }
+    : from === "requests" ? { href: "/requests", label: "Back to requests" }
+    : { href: browseQuery ? `/opportunities?${browseQuery}` : "/opportunities", label: "Back to opportunities" };
   const [retry, setRetry] = useState(0);
   const key = `${id}:${retry}`;
   const [result, setResult] = useState<{ key: string; post?: Details; error?: string; signIn?: boolean }>();
@@ -73,6 +85,12 @@ function OpportunityDetails() {
           return;
         }
         setResult({ key, post });
+        if (!post.is_owner) {
+          // Counted for the pilot funnel; the page doesn't depend on it.
+          api("analytics/track/", {
+            method: "POST", body: JSON.stringify({ event_type: "opportunity_viewed", opportunity: post.id }),
+          }).catch(() => undefined);
+        }
       } catch {
         if (!controller.signal.aborted) setResult({ key, error: "Could not load this opportunity." });
       }
@@ -90,15 +108,15 @@ function OpportunityDetails() {
 
   return (
     <>
-      <Link href={backHref} className="mb-5 inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-(--color-scarlet)">
-        <ArrowLeft aria-hidden="true" size={16} /> {fromPosts ? "Back to posts" : "Back to opportunities"}
+      <Link href={back.href} className="mb-5 inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-(--color-scarlet)">
+        <ArrowLeft aria-hidden="true" size={16} /> {back.label}
       </Link>
       {!current && <p role="status" className="text-sm text-gray-600">Loading opportunity…</p>}
       {current?.error && (
         <div role="alert" className="rounded-lg border border-gray-200 bg-white p-5 text-sm">
           <p>{current.error}</p>
           {current.signIn ? (
-            <Link href="/login" className="mt-2 inline-block text-(--color-scarlet) underline">Sign in</Link>
+            <Link href={`/login?next=${encodeURIComponent(params.size ? `${pathname}?${params}` : pathname)}`} className="mt-2 inline-block text-(--color-scarlet) underline">Sign in</Link>
           ) : (
             <button type="button" onClick={() => setRetry((value) => value + 1)}
               className="mt-2 text-(--color-scarlet) underline">Try again</button>
@@ -109,6 +127,9 @@ function OpportunityDetails() {
         <>
           <header className="mb-6">
             <h1 className="break-words text-3xl font-bold tracking-tight">{post.title}</h1>
+            <p className="mt-1.5 break-words text-sm font-medium text-gray-700">
+              {[post.event?.name, locations[post.location_type]].filter(Boolean).join(" · ")}
+            </p>
             <p className="mt-1.5 text-sm text-gray-600">
               Posted <time dateTime={post.created_at}>{easternDate.format(new Date(post.created_at))}</time>
               {post.expires_at && <> · Expires <time dateTime={post.expires_at}>{easternDate.format(new Date(post.expires_at))}</time></>}
@@ -158,8 +179,22 @@ function OpportunityDetails() {
                   ) : <p>{post.event?.name}{post.commitment === "full" ? " · Full event" : " · No time windows listed"}</p>}
                 </Section>
               )}
+              {post.my_request?.status === "accepted" && (
+                <Section title="Your team">
+                  <p className="mb-2">
+                    You’re on this team. <Link href="/requests" className="text-(--color-scarlet) underline">Find contact details in Requests</Link>
+                  </p>
+                  <TeamMembers opportunityId={post.id} />
+                </Section>
+              )}
               <Section title="Posted by">
-                <div className="rounded-lg border border-gray-200 bg-white p-3"><OpportunityPoster owner={post.owner} /></div>
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white p-3">
+                  <OpportunityPoster owner={post.owner} />
+                  {!post.is_owner && (
+                    <SafetyMenu studentId={post.owner.id} name={post.owner.display_name || "Rutgers Student"}
+                      opportunityId={post.id} onBlocked={() => setRetry((value) => value + 1)} />
+                  )}
+                </div>
               </Section>
             </div>
             <aside className="rounded-lg border border-(--color-scarlet-border) bg-(--color-scarlet-surface) p-4 text-sm">
@@ -175,9 +210,20 @@ function OpportunityDetails() {
                   ) : <p className="text-gray-700">No match explanations for this post.</p>}
                 </section>
               )}
+              {post.match?.meets_requirements === false && !!required?.length && !post.my_request && (
+                <p className="mb-4 border-b border-(--color-scarlet-border) pb-4 text-gray-700">
+                  Your profile doesn’t cover everything this post requires. Compare its required skills and availability
+                  with <Link href="/profile" className="text-(--color-scarlet-dark) underline">your profile</Link>. You can still send a request.
+                </p>
+              )}
               <h2 className="font-bold">Team status</h2>
               <p className="mt-1 text-gray-700">{post.confirmed} of {post.team_capacity} teammates confirmed</p>
-              {!post.is_owner && <div className="mt-4"><ConnectButton opportunity={post} label="Send request" /></div>}
+              {post.is_owner ? (
+                <Link href={`/posts/${post.id}`}
+                  className="mt-4 block rounded-md bg-(--color-scarlet) px-3 py-2 text-center text-sm font-semibold text-white hover:bg-(--color-scarlet-dark)">
+                  Manage post
+                </Link>
+              ) : <div className="mt-4"><ConnectButton opportunity={post} label="Send request" /></div>}
             </aside>
           </div>
         </>

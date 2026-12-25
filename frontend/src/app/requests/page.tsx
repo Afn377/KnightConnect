@@ -1,8 +1,14 @@
 
 "use client";
 
+import { ConnectionFeedback, type Feedback } from "@/components/connection-feedback";
+import { Dialog } from "@/components/dialog";
 import { Navbar } from "@/components/navbar";
-import { getInitials, RequestCard } from "@/components/request-card";
+import { MaybeLink, RequestCard } from "@/components/request-card";
+import { SafetyMenu } from "@/components/safety-menu";
+import { StudentAvatar } from "@/components/student-avatar";
+import { api, ApiError } from "@/lib/api";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -16,6 +22,7 @@ type Student = {
   name?: string;
   major?: string;
   year?: string;
+  avatar_url?: string | null;
 };
 
 type ContactMethod = {
@@ -54,6 +61,7 @@ type ConnectionRequest = {
     | ContactMethod[]
     | Record<string, unknown>
     | null;
+  my_feedback: Feedback | null;
   fit: FitFactor[] | null;
   created_at: string;
 };
@@ -64,28 +72,6 @@ type RequestsResponse = {
   previous: string | null;
   next: string | null;
 };
-
-function getCookie(name: string): string {
-  if (typeof document === "undefined") return "";
-
-  const cookie = document.cookie
-    .split("; ")
-    .find((item) => item.startsWith(`${name}=`));
-
-  return cookie
-    ? decodeURIComponent(cookie.split("=").slice(1).join("="))
-    : "";
-}
-
-async function getCsrfToken() {
-  const response = await fetch(`${API_URL}/api/auth/csrf/`, {
-    credentials: "include",
-  });
-
-  if (!response.ok) {
-    throw new Error("Could not initialize authentication.");
-  }
-}
 
 async function getErrorMessage(response: Response): Promise<string> {
   try {
@@ -145,6 +131,10 @@ function otherStudent(request: ConnectionRequest): Student | null {
     : request.recipient;
 }
 
+function studentHref(student: Student | null): string | undefined {
+  return student?.id && `/students/${student.id}?from=requests`;
+}
+
 function getFitDescriptions(fit: FitFactor[] | null): string[] {
   if (!Array.isArray(fit)) return [];
 
@@ -192,13 +182,17 @@ function getContacts(
     }));
 }
 
+function isWebLink(value: string): boolean {
+  return URL.canParse(value) && ["http:", "https:"].includes(new URL(value).protocol);
+}
+
 export default function RequestsPage() {
   const [activeTab, setActiveTab] = useState<Tab>("received");
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
-  const [result, setResult] = useState<{ key: string; data?: RequestsResponse; error?: string }>();
+  const [result, setResult] = useState<{ key: string; data?: RequestsResponse; error?: string; signedOut?: boolean }>();
   const [counts, setCounts] = useState<RequestsResponse["counts"]>();
-  const [actionError, setActionError] = useState("");
+  const [actionError, setActionError] = useState<{ id: string; message: string }>();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [selectedContact, setSelectedContact] = useState<ConnectionRequest | null>(null);
 
@@ -206,7 +200,8 @@ export default function RequestsPage() {
   const current = result?.key === key ? result : undefined;
   const loading = !current;
   const visibleRequests = current?.data?.results ?? [];
-  const error = actionError || current?.error;
+  const cardError = visibleRequests.some(({ id }) => id === actionError?.id) ? actionError : undefined;
+  const error = cardError || loading ? undefined : actionError?.message || current?.error;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -230,7 +225,9 @@ export default function RequestsPage() {
           return;
         }
         if (response.status === 401 || response.status === 403) {
-          throw new Error("Please log in to view your connection requests.");
+          setCounts(undefined);
+          setResult({ key, error: "Please log in to view your connection requests.", signedOut: true });
+          return;
         }
         if (!response.ok) throw new Error(await getErrorMessage(response));
 
@@ -252,7 +249,7 @@ export default function RequestsPage() {
   }, [activeTab, key, page]);
 
   function refreshRequests() {
-    setActionError("");
+    setActionError(undefined);
     setRevision((value) => value + 1);
   }
 
@@ -263,36 +260,41 @@ export default function RequestsPage() {
     if (busyId) return;
 
     setBusyId(id);
-    setActionError("");
+    setActionError(undefined);
 
     try {
-      await getCsrfToken();
-
-      const response = await fetch(
-        `${API_URL}/api/requests/${id}/${action}/`,
-        {
-          method: "POST",
-          credentials: "include",
-          headers: {
-            "X-CSRFToken": getCookie("csrftoken"),
-          },
-        }
-      );
-
-      if (!response.ok) {
-        throw new Error(await getErrorMessage(response));
-      }
-
+      await api(`requests/${id}/${action}/`, { method: "POST" });
       refreshRequests();
     } catch (caught) {
-      setActionError(
-        caught instanceof Error
+      setActionError({
+        id,
+        message: caught instanceof Error
           ? caught.message
-          : "Could not update the request."
-      );
+          : "Could not update the request.",
+      });
+      // A conflict means the list is out of date: the post stopped recruiting, or the
+      // request was already answered or withdrawn.
+      if (caught instanceof ApiError && caught.status === 409) {
+        setRevision((value) => value + 1);
+      }
     } finally {
       setBusyId(null);
     }
+  }
+
+  function saveFeedback(id: string, feedback: Feedback) {
+    setSelectedContact((request) =>
+      request?.id === id ? { ...request, my_feedback: feedback } : request
+    );
+    setResult((shown) => shown?.data ? {
+      ...shown,
+      data: {
+        ...shown.data,
+        results: shown.data.results.map((request) =>
+          request.id === id ? { ...request, my_feedback: feedback } : request
+        ),
+      },
+    } : shown);
   }
 
   const selectedStudent = selectedContact
@@ -334,13 +336,19 @@ export default function RequestsPage() {
           >
             <p>{error}</p>
 
-            <button
-              type="button"
-              onClick={refreshRequests}
-              className="mt-2 font-semibold underline"
-            >
-              Try again
-            </button>
+            {current?.signedOut ? (
+              <Link href="/login?next=%2Frequests" className="mt-2 inline-block font-semibold underline">
+                Sign in
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={refreshRequests}
+                className="mt-2 font-semibold underline"
+              >
+                Try again
+              </button>
+            )}
           </div>
         )}
 
@@ -363,7 +371,7 @@ export default function RequestsPage() {
               aria-pressed={activeTab === tab}
               onClick={() => {
                 if (activeTab === tab) return;
-                setActionError("");
+                setActionError(undefined);
                 setActiveTab(tab);
                 setPage(1);
                 setRevision((value) => value + 1);
@@ -414,8 +422,11 @@ export default function RequestsPage() {
                   <RequestCard
                     key={request.id}
                     name={studentName(student)}
+                    avatarUrl={student?.avatar_url}
+                    studentHref={studentHref(student)}
                     studentDetails={[student?.major, student?.year && readable(student.year)].filter(Boolean).join(" · ") || "Rutgers Student"}
                     opportunity={request.opportunity?.title || "Opportunity unavailable"}
+                    opportunityHref={request.opportunity?.id ? `/opportunities/${request.opportunity.id}?from=requests` : undefined}
                     opportunityDetails={role ? `${kind} · ${readable(role)}` : kind}
                     message={request.message || "No message included."}
                     fit={getFitDescriptions(request.fit)}
@@ -423,6 +434,10 @@ export default function RequestsPage() {
                     statusLabel={statusLabel(request.status)}
                     incoming={request.direction === "incoming"}
                     busy={busyId === request.id}
+                    error={cardError?.id === request.id ? cardError.message : undefined}
+                    menu={student?.id && (
+                      <SafetyMenu studentId={student.id} name={studentName(student)} onBlocked={refreshRequests} />
+                    )}
                     onAccept={() => handleAction(request.id, "accept")}
                     onDecline={() => handleAction(request.id, "decline")}
                     onWithdraw={() => handleAction(request.id, "cancel")}
@@ -453,101 +468,96 @@ export default function RequestsPage() {
 
       {/* Accepted connection modal */}
       {selectedContact && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Accepted connection details"
-            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-gray-200 bg-white p-5 shadow-xl"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h2 className="text-xl font-bold">
-                  You’ve connected with{" "}
-                  {studentName(selectedStudent)}!
-                </h2>
+        <Dialog
+          title={`You’ve connected with ${studentName(selectedStudent)}!`}
+          onClose={() => setSelectedContact(null)}
+        >
+          <p className="-mt-3 text-sm text-gray-500">
+            Shared contact information
+          </p>
 
-                <p className="mt-1 text-sm text-gray-500">
-                  Shared contact information
-                </p>
-              </div>
+          <div className="my-5 flex items-center gap-3 rounded-lg bg-gray-50 p-3">
+            <StudentAvatar name={studentName(selectedStudent)} url={selectedStudent?.avatar_url} />
 
-              <button
-                type="button"
-                aria-label="Close"
-                onClick={() => setSelectedContact(null)}
-                className="text-2xl text-gray-500 hover:text-black"
-              >
-                ×
-              </button>
-            </div>
-
-            <div className="my-5 flex items-center gap-3 rounded-lg bg-gray-50 p-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-full bg-(--color-scarlet-soft) font-bold text-(--color-scarlet)">
-                {getInitials(studentName(selectedStudent))}
-              </div>
-
-              <div>
-                <p className="font-semibold">
+            <div>
+              <p className="font-semibold">
+                <MaybeLink href={studentHref(selectedStudent)}>
                   {studentName(selectedStudent)}
-                </p>
-
-                <p className="text-xs text-gray-500">
-                  {selectedStudent?.major ||
-                    "Rutgers Student"}
-                </p>
-              </div>
-            </div>
-
-            <h3 className="mb-3 font-semibold">
-              Contact Details
-            </h3>
-
-            {contacts.length > 0 ? (
-              <div className="space-y-3">
-                {contacts.map((contact, index) => (
-                  <div
-                    key={`${contact.label}-${index}`}
-                    className="flex items-center justify-between gap-3 rounded-lg bg-gray-50 p-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs text-gray-500">
-                        {contact.label}
-                      </p>
-
-                      <p className="break-all text-sm font-medium">
-                        {contact.value}
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void copyText(contact.value)
-                      }
-                      className="shrink-0 rounded-md bg-(--color-scarlet) px-3 py-2 text-xs font-medium text-white hover:bg-(--color-scarlet-dark)"
-                    >
-                      Copy
-                    </button>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="rounded-lg bg-gray-50 p-4 text-sm text-gray-500">
-                This student hasn’t shared any contact
-                methods yet.
+                </MaybeLink>
               </p>
-            )}
 
-            <button
-              type="button"
-              onClick={() => setSelectedContact(null)}
-              className="mt-6 w-full rounded-md border border-gray-300 px-4 py-2 text-sm font-medium hover:bg-gray-50"
-            >
-              Close
-            </button>
+              <p className="text-xs text-gray-500">
+                {selectedStudent?.major ||
+                  "Rutgers Student"}
+              </p>
+            </div>
           </div>
-        </div>
+
+          <h3 className="mb-3 font-semibold">
+            Contact Details
+          </h3>
+
+          {contacts.length > 0 ? (
+            <div className="space-y-3">
+              {contacts.map((contact, index) => (
+                <div
+                  key={`${contact.label}-${index}`}
+                  className="flex items-center justify-between gap-3 rounded-lg bg-gray-50 p-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs text-gray-500">
+                      {contact.label}
+                    </p>
+
+                    <p className="break-all text-sm font-medium">
+                      {isWebLink(contact.value) ? (
+                        <a
+                          href={contact.value}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-(--color-scarlet) underline"
+                        >
+                          {contact.value}
+                        </a>
+                      ) : contact.value}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    aria-label={`Copy ${contact.label}`}
+                    onClick={() =>
+                      void copyText(contact.value)
+                    }
+                    className="shrink-0 rounded-md bg-(--color-scarlet) px-3 py-2 text-xs font-medium text-white hover:bg-(--color-scarlet-dark)"
+                  >
+                    Copy
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="rounded-lg bg-gray-50 p-4 text-sm text-gray-500">
+              This student hasn’t shared any contact
+              methods yet.
+            </p>
+          )}
+
+          <ConnectionFeedback
+            requestId={selectedContact.id}
+            name={studentName(selectedStudent)}
+            feedback={selectedContact.my_feedback}
+            onSaved={(feedback) => saveFeedback(selectedContact.id, feedback)}
+          />
+
+          <button
+            type="button"
+            onClick={() => setSelectedContact(null)}
+            className="mt-6 w-full rounded-md border border-gray-300 px-4 py-2 text-sm font-medium hover:bg-gray-50"
+          >
+            Close
+          </button>
+        </Dialog>
       )}
     </main>
   );
