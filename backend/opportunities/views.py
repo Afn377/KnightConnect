@@ -9,6 +9,7 @@ from analytics.models import FunnelEvent
 from catalog.models import Event
 from connections.models import ConnectionRequest
 from core.exceptions import Conflict
+from core.throttles import ScopedRateThrottle
 from matching.engine import describe_matches
 
 from .models import Opportunity
@@ -46,6 +47,12 @@ class OpportunityListView(generics.ListCreateAPIView):
     """
 
     serializer_class = OpportunitySerializer
+    throttle_scope = "opportunity_create"
+
+    def get_throttles(self):
+        if self.request.method == "POST":
+            return [ScopedRateThrottle()]
+        return super().get_throttles()
 
     def get_queryset(self):
         queryset = browsable_by(self.request.user)

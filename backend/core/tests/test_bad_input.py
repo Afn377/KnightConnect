@@ -12,7 +12,10 @@ from core.testing import APITestCase, make_event, make_opportunity, make_user, t
 from opportunities.models import OpportunityRole
 
 NO_LIMITS = dict.fromkeys(
-    ["login_code", "login_code_email", "login_verify", "report", "connection_request", "analytics", "catalog_create"],
+    [
+        "login_code", "login_code_email", "login_verify", "report", "connection_request", "analytics", "catalog_create",
+        "opportunity_create",
+    ],
     "10000/day",
 )
 

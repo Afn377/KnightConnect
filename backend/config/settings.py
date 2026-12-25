@@ -266,6 +266,7 @@ REST_FRAMEWORK = {
         "login_code_email": os.environ.get("THROTTLE_LOGIN_CODE_EMAIL", "5/hour"),
         "login_verify": os.environ.get("THROTTLE_LOGIN_VERIFY", "30/hour"),
         "admin_login": os.environ.get("THROTTLE_ADMIN_LOGIN", "10/hour"),
+        "opportunity_create": os.environ.get("THROTTLE_OPPORTUNITY_CREATE", "30/day"),
         "report": os.environ.get("THROTTLE_REPORT", "10/day"),
         "connection_request": os.environ.get("THROTTLE_CONNECTION_REQUEST", "30/day"),
         "analytics": os.environ.get("THROTTLE_ANALYTICS", "600/hour"),

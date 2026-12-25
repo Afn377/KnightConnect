@@ -7,7 +7,7 @@ from django.utils.dateparse import parse_datetime
 
 from catalog.models import Interest, Role, Skill
 from connections.models import ConnectionRequest
-from core.testing import APITestCase, make_event, make_opportunity, make_user
+from core.testing import APITestCase, make_event, make_opportunity, make_user, throttle_rates
 from opportunities.models import Opportunity, OpportunityRole, OpportunitySkill
 from safety.models import Block
 
@@ -259,6 +259,14 @@ class OpportunityCreateTests(OpportunityFixtures, APITestCase):
         self.assertEqual(event.event_type, "opportunity_created")
         self.assertEqual(event.user, self.owner)
         self.assertEqual(event.opportunity, Opportunity.objects.get())
+
+    @throttle_rates(opportunity_create="2/day")
+    def test_new_posts_and_drafts_are_rate_limited(self):
+        self.assertEqual(self.post().status_code, 201)
+        self.assertEqual(self.post(draft=True).status_code, 201)
+
+        self.assertEqual(self.post().status_code, 429)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
 
     def test_event_is_optional(self):
         response = self.post(event=None, opportunity_type="personal_project")
