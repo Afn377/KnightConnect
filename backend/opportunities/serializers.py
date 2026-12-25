@@ -10,6 +10,7 @@ from accounts.models import User
 from accounts.serializers import avatar_url
 from catalog.models import Event, Interest, Role, Skill
 from catalog.serializers import CatalogSlugField
+from core.serializers import ListEntrySerializer
 from core.text import single_line
 from core.windows import normalize_windows
 from connections.models import ConnectionRequest
@@ -30,7 +31,7 @@ class OwnerSerializer(serializers.ModelSerializer):
         return avatar_url(self, user)
 
 
-class OpportunityRoleSerializer(serializers.ModelSerializer):
+class OpportunityRoleSerializer(ListEntrySerializer):
     role = CatalogSlugField(queryset=Role.objects.all())
 
     class Meta:
@@ -38,7 +39,7 @@ class OpportunityRoleSerializer(serializers.ModelSerializer):
         fields = ["role", "notes"]
 
 
-class OpportunitySkillSerializer(serializers.ModelSerializer):
+class OpportunitySkillSerializer(ListEntrySerializer):
     skill = CatalogSlugField(queryset=Skill.objects.all())
 
     class Meta:

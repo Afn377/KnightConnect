@@ -6,6 +6,7 @@ from rest_framework import serializers
 from catalog.models import Event, Interest, Role, Skill
 from catalog.serializers import CatalogSlugField
 from connections.models import ConnectionRequest
+from core.serializers import ListEntrySerializer
 from core.text import single_line
 from core.windows import event_dates, normalize_windows
 
@@ -33,7 +34,7 @@ class SessionUserSerializer(serializers.ModelSerializer):
         fields = ["id", "email", "display_name", "is_profile_complete"]
 
 
-class UserSkillSerializer(serializers.ModelSerializer):
+class UserSkillSerializer(ListEntrySerializer):
     skill = CatalogSlugField(queryset=Skill.objects.all())
 
     class Meta:
@@ -41,7 +42,7 @@ class UserSkillSerializer(serializers.ModelSerializer):
         fields = ["skill", "proficiency"]
 
 
-class EventAvailabilitySerializer(serializers.ModelSerializer):
+class EventAvailabilitySerializer(ListEntrySerializer):
     """One interested event and when the student is available during it."""
 
     event = CatalogSlugField(queryset=Event.objects.all())

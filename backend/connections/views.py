@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from django.db.models import Count, Prefetch, Q
 from rest_framework import generics, status
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -90,7 +92,10 @@ class ConnectionRequestListView(generics.ListAPIView):
         if status_filter := self.request.query_params.get("status"):
             queryset = queryset.filter(status__in=status_filter.split(","))
         if opportunity := self.request.query_params.get("opportunity"):
-            queryset = queryset.filter(opportunity_id=opportunity)
+            try:
+                queryset = queryset.filter(opportunity_id=UUID(opportunity))
+            except ValueError:
+                raise ValidationError({"opportunity": ["Enter a valid id."]})
         return queryset.order_by("-created_at")
 
     def list(self, request, *args, **kwargs):
