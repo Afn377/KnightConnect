@@ -33,10 +33,16 @@ export default function Home() {
 
           <div className="mt-8 flex flex-wrap justify-center gap-4">
             <Link
-              href="/profile"
+              href="/opportunities"
               className="rounded-lg bg-[#CC0033] px-7 py-3 font-semibold text-white shadow-sm transition hover:bg-[#A00028]"
             >
-              View My Profile
+              Find opportunities
+            </Link>
+            <Link
+              href="/posts/new"
+              className="rounded-lg border border-gray-300 bg-white px-7 py-3 font-semibold shadow-sm transition hover:bg-gray-50"
+            >
+              Post an opportunity
             </Link>
           </div>
         </section>
