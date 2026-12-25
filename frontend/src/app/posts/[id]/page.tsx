@@ -70,7 +70,7 @@ function Team({ post, team }: { post: OwnPost; team: TeamMember[] }) {
   );
 }
 
-function ManagePost({ id }: { id: string }) {
+function ManagePost({ id, onAnswered }: { id: string; onAnswered: () => void }) {
   const [revision, setRevision] = useState(0);
   const [data, setData] = useState<ManagedPost>();
   const [failure, setFailure] = useState<ApiError>();
@@ -147,6 +147,7 @@ function ManagePost({ id }: { id: string }) {
 
   async function answer(request: PostRequest, choice: "accept" | "decline") {
     if (!await act(request.id, `requests/${request.id}/${choice}/`, "requests")) return;
+    onAnswered();
     const name = studentName(request.sender);
     const lastSpot = data?.post.spots_remaining === 1;
     setData((current) => current && { ...current, incoming: without(current.incoming, request.id) });
@@ -334,24 +335,25 @@ function ManagePost({ id }: { id: string }) {
   );
 }
 
-function ManagePostRoute() {
+function ManagePostRoute({ onAnswered }: { onAnswered: () => void }) {
   const { id } = useParams<{ id: string }>();
   const { bfcacheId } = useRouter();
-  return <ManagePost key={`${bfcacheId}:${id}`} id={id} />;
+  return <ManagePost key={`${bfcacheId}:${id}`} id={id} onAnswered={onAnswered} />;
 }
 
 export default function ManagePostPage() {
+  const [answered, setAnswered] = useState(0);
   return (
     <main className="min-h-screen border-t-4 border-(--color-scarlet) bg-[#FAFAFA] text-gray-900">
       <Suspense fallback={<div aria-hidden="true" className="h-[89px] border-b border-gray-200" />}>
-        <Navbar />
+        <Navbar refreshKey={answered} />
       </Suspense>
       <div className="mx-auto max-w-6xl px-5 py-8 sm:px-8">
         <Link href="/posts" className="mb-5 inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-(--color-scarlet)">
           <ArrowLeft size={16} aria-hidden="true" /> Back to posts
         </Link>
         <Suspense fallback={<p role="status" className="text-sm text-gray-600">Loading your post…</p>}>
-          <ManagePostRoute />
+          <ManagePostRoute onAnswered={() => setAnswered((count) => count + 1)} />
         </Suspense>
       </div>
     </main>

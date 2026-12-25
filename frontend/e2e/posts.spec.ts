@@ -174,6 +174,7 @@ test("an owner publishes a post, finds teammates, edits it, and closes it", asyn
     await requests.getByRole("button", { name: "Accept Riley Poststest" }).click();
     await expect(requests.getByText(/Riley Poststest is on your team\. Their contact details are now in/)).toBeVisible();
     await expect(team.getByText("3 of 4 confirmed · 1 spot left")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: /^Requests/ })).toHaveAccessibleName("Requests");
     await screenshots(page, "posts-manage-team");
   });
 
