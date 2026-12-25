@@ -3,7 +3,10 @@ from django.urls import reverse
 
 from accounts.models import User
 from connections.models import ConnectionRequest
+from core.exceptions import Conflict
 from core.testing import make_opportunity, make_user
+from opportunities.models import Opportunity
+from opportunities.services import close_opportunity, reopen_opportunity
 from safety.models import Report
 
 
@@ -51,6 +54,16 @@ class ReportModerationActionTests(TestCase):
 
         self.assertContains(response, "Closed 1 opportunity.")
         self.assertEqual(Report.objects.filter(status="actioned").count(), 2)
+
+    def test_removes_a_post_its_owner_withdrew_so_it_cannot_be_reopened(self):
+        close_opportunity(self.opportunity, Opportunity.CloseReason.OWNER_CLOSED)
+
+        self.run_action(self.report)
+
+        self.opportunity.refresh_from_db()
+        self.assertEqual(self.opportunity.close_reason, "moderation")
+        with self.assertRaises(Conflict):
+            reopen_opportunity(self.opportunity)
 
     def test_skips_reports_without_an_open_opportunity(self):
         self.run_action(self.no_opportunity)

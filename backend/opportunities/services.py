@@ -35,7 +35,15 @@ def close_opportunity(opportunity, reason, *, actor=None):
     moderation) pending requests expire. Accepted connections are kept.
     """
     opportunity = lock_opportunity(opportunity.pk)
-    if opportunity.status != Opportunity.Status.OPEN and reason != Opportunity.CloseReason.FILLED:
+    # A post its owner closed early could be reopened, so a moderator can still remove it.
+    withdrawn = (
+        opportunity.status == Opportunity.Status.CLOSED
+        and opportunity.close_reason == Opportunity.CloseReason.OWNER_CLOSED
+    )
+    can_close = opportunity.status == Opportunity.Status.OPEN or (
+        withdrawn and reason in (Opportunity.CloseReason.FILLED, Opportunity.CloseReason.MODERATION)
+    )
+    if not can_close:
         raise Conflict("This opportunity is already closed.")
     if opportunity.is_past_deadline and reason == Opportunity.CloseReason.OWNER_CLOSED:
         raise Conflict("The recruiting deadline has passed.")
