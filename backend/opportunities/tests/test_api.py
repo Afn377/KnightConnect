@@ -1,6 +1,9 @@
 from datetime import timedelta
 
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from catalog.models import Interest, Role, Skill
 from connections.models import ConnectionRequest
@@ -73,6 +76,30 @@ class OpportunityBrowseTests(OpportunityFixtures, APITestCase):
         self.assertFalse(item["is_owner"])
         self.assertIn("expires_at", item)
         self.assertIn("created_at", item)
+
+    def test_shows_when_a_post_was_published(self):
+        published_at = timezone.now() - timedelta(days=1)
+        make_opportunity(published_at=published_at)
+
+        for sort in ("newest", "best_match"):
+            with self.subTest(sort=sort):
+                item = self.browse(sort=sort)["results"][0]
+                self.assertEqual(parse_datetime(item["published_at"]), published_at)
+
+    def test_query_count_does_not_grow_with_the_page(self):
+        def queries(sort):
+            with CaptureQueriesContext(connection) as captured:
+                self.browse(sort=sort)
+            return len(captured)
+
+        make_opportunity()
+        self.browse()  # records last_seen_at
+        for sort in ("newest", "best_match"):
+            with self.subTest(sort=sort):
+                before = queries(sort)
+                for _ in range(3):
+                    make_opportunity()
+                self.assertEqual(queries(sort), before)
 
     def test_excludes_inactive_and_hidden_opportunities(self):
         make_opportunity(title="Visible")

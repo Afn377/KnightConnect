@@ -94,9 +94,10 @@ class OpportunitySerializer(serializers.ModelSerializer):
             "expires_at",
             "draft_step",
             "draft",
+            "published_at",
             "created_at",
         ]
-        read_only_fields = ["id", "owner", "status", "close_reason", "created_at"]
+        read_only_fields = ["id", "owner", "status", "close_reason", "published_at", "created_at"]
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

@@ -48,7 +48,7 @@ def with_match_fields(queryset, viewer):
         "event__recruiting_ends_at", "event__is_active", "title", "description", "project_ideas",
         "required_availability", "location_type", "opportunity_type", "availability",
         "event_availability", "commitment", "status", "close_reason", "team_capacity",
-        "expires_at", "draft_step", "created_at",
+        "expires_at", "draft_step", "published_at", "created_at",
     ).annotate(
         accepted_requests=FilteredRelation(
             "connection_requests", condition=Q(connection_requests__status="accepted")
