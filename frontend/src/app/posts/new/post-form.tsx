@@ -87,7 +87,9 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
   roles: CatalogEntry[];
   skills: CatalogEntry[];
 }) {
-  const [step, setStep] = useState(Math.min(4, Math.max(1, draft?.draft_step ?? 1)));
+  // A draft can outlive its hackathon's recruiting period, so start where another one can be chosen.
+  const eventClosed = !!draft?.event && !events.some(({ slug, is_recruiting }) => slug === draft.event?.slug && is_recruiting);
+  const [step, setStep] = useState(eventClosed ? 1 : Math.min(4, Math.max(1, draft?.draft_step ?? 1)));
   const [draftId, setDraftId] = useState(draft?.id);
   const [eventSlug, setEventSlug] = useState(draft?.event?.slug ?? "");
   const [location, setLocation] = useState(draft?.location_type ?? "in_person");
@@ -143,14 +145,18 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
     };
   }
 
+  function eventError(): FormError | undefined {
+    if (!eventSlug) return { field: "event", message: "Choose a hackathon first." };
+    if (!event?.is_recruiting) return { field: "event", message: "This hackathon is no longer recruiting. Choose another one." };
+  }
+
   function deadlineError(): FormError | undefined {
-    if (!event?.is_recruiting) return { field: "event", message: "Choose a hackathon that is still recruiting." };
     const problem = (message: string) => ({ field: "expires_at", message });
     if (!deadline) return problem("Choose a recruiting deadline.");
     const time = new Date(deadline).getTime();
     const now = Date.now();
     if (!Number.isFinite(time) || time <= now) return problem("Choose a deadline in the future.");
-    if (time > Date.parse(event.recruiting_ends_at)) return problem("Choose a deadline by the hackathon’s recruiting cutoff.");
+    if (event && time > Date.parse(event.recruiting_ends_at)) return problem("Choose a deadline by the hackathon’s recruiting cutoff.");
     if (time > now + maxOpenTime) return problem("Recruiting can stay open for up to 30 days.");
   }
 
@@ -169,13 +175,9 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
     setError(undefined);
     setNotice("");
 
-    if (!event) {
-      fail({ field: "event", message: "Choose a hackathon before saving." });
-      return;
-    }
-    const problem = (publish || deadline ? deadlineError() : undefined) ?? (publish ? teamError() : spotsError());
-    if (problem) {
-      fail(problem);
+    const problem = eventError() ?? (publish || deadline ? deadlineError() : undefined) ?? (publish ? teamError() : spotsError());
+    if (problem || !event) {
+      if (problem) fail(problem);
       return;
     }
 
@@ -234,7 +236,7 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const problem = step === 1 ? deadlineError() : step === 3 ? teamError() : undefined;
+    const problem = step === 1 ? eventError() ?? deadlineError() : step === 3 ? teamError() : undefined;
     if (problem) {
       fail(problem);
       return;
@@ -291,6 +293,9 @@ export function PostForm({ draft, events, tracks, roles, skills }: {
                     {draft?.event && eventSlug === draft.event.slug && !event && <option value={eventSlug}>{draft.event.name} (unavailable)</option>}
                   </select>
                 </Field>
+                {eventClosed && eventSlug === draft?.event?.slug && (
+                  <p className="text-sm text-amber-800">{draft.event.name} is no longer recruiting. Choose another hackathon to keep using this draft.</p>
+                )}
                 {events.every((item) => !item.is_recruiting) && <p className="text-sm text-gray-600">There are no hackathons recruiting right now.</p>}
                 <Field label="Recruiting deadline (your local time)">
                   <input {...control("expires_at", latestDeadline && deadlineHintId)} type="datetime-local" className={field} value={deadline} required
