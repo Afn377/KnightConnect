@@ -3,6 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { UserRound } from "lucide-react";
+import { Dialog } from "@/components/dialog";
 import { Navbar } from "@/components/navbar";
 import {
   EventAvailabilityEditor,
@@ -333,70 +334,42 @@ function Modal({
   children: ReactNode;
 }) {
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !saving) {
-          onClose();
-        }
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-6 shadow-xl"
+    <Dialog title={title} onClose={onClose} busy={saving} wide>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          void onSave();
+        }}
+        className="space-y-5"
       >
-        <div className="mb-5 flex items-center justify-between">
-          <h2 className="text-xl font-bold">{title}</h2>
+        {children}
 
+        {error && (
+          <p role="alert" className="text-sm font-medium text-red-600">
+            {error}
+          </p>
+        )}
+
+        <div className="flex justify-end gap-3 pt-4">
           <button
             type="button"
             onClick={onClose}
             disabled={saving}
-            aria-label="Close"
-            className="text-2xl text-gray-500"
+            className="rounded-md border border-gray-300 px-4 py-2 text-sm"
           >
-            ×
+            Cancel
+          </button>
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded-md bg-[#CC0033] px-5 py-2 text-sm font-medium text-white disabled:opacity-60"
+          >
+            {saving ? "Saving..." : "Save Changes"}
           </button>
         </div>
-
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            void onSave();
-          }}
-          className="space-y-5"
-        >
-          {children}
-
-          {error && (
-            <p role="alert" className="text-sm font-medium text-red-600">
-              {error}
-            </p>
-          )}
-
-          <div className="flex justify-end gap-3 pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={saving}
-              className="rounded-md border border-gray-300 px-4 py-2 text-sm"
-            >
-              Cancel
-            </button>
-
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-md bg-[#CC0033] px-5 py-2 text-sm font-medium text-white disabled:opacity-60"
-            >
-              {saving ? "Saving..." : "Save Changes"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </Dialog>
   );
 }
 
