@@ -41,11 +41,11 @@ function missingFromDraft(post: OwnPost, now: number) {
 }
 
 function statusNote(post: OwnPost, now: number) {
-  if (canReopen(post, now)) return "You withdrew this post, so it’s hidden from Browse. You can still answer waiting requests, or reopen it, until the deadline.";
+  if (canReopen(post, now)) return "You withdrew this post, so other students can’t find it. You can still answer waiting requests, or reopen it, until the deadline.";
   if (post.close_reason === "filled") return "Your team is complete, so recruiting is closed.";
   if (post.close_reason === "moderation") return "This post was removed by a moderator.";
   if (post.status === "closed") return "You withdrew this post, and its deadline has now passed.";
-  if (postStatus(post, now) === "Expired") return "The recruiting deadline has passed, so this post is hidden from Browse.";
+  if (postStatus(post, now) === "Expired") return "The recruiting deadline has passed, so other students can’t find this post.";
   return "";
 }
 
@@ -181,8 +181,10 @@ function ManagePost({ id, onAnswered }: { id: string; onAnswered: () => void }) 
   if (deleted) {
     return (
       <div className="rounded-lg border border-gray-200 bg-white p-5 text-sm">
-        <h1 ref={focusHeading} tabIndex={-1} className="text-lg font-bold focus:outline-none">Post deleted</h1>
-        <p className="mt-1">People you already connected with, and their contact details, are still in <Link href="/requests" className="text-(--color-scarlet) underline">Requests</Link>.</p>
+        <h1 ref={focusHeading} tabIndex={-1} className="text-lg font-bold focus:outline-none">{data?.post.status === "draft" ? "Draft deleted" : "Post deleted"}</h1>
+        {data?.post.status !== "draft" && (
+          <p className="mt-1">People you already connected with, and their contact details, are still in <Link href="/requests" className="text-(--color-scarlet) underline">Requests</Link>.</p>
+        )}
         <Link href="/posts" className="mt-3 inline-block text-(--color-scarlet) underline">Back to your posts</Link>
       </div>
     );
@@ -239,7 +241,7 @@ function ManagePost({ id, onAnswered }: { id: string; onAnswered: () => void }) 
             <>
               <Link href={`/posts/new?draft=${post.id}`} className={missing.length ? primary : secondary}>Resume draft</Link>
               {!missing.length && (
-                <button type="button" className={primary} disabled={!!busy} onClick={() => void changePost("publish", "Your post is live. Students can find it in Browse.")}>
+                <button type="button" className={primary} disabled={!!busy} onClick={() => void changePost("publish", "Your post is live. Students can now find it and ask to join.")}>
                   {busy === "publish" ? "Publishing…" : "Publish"}
                 </button>
               )}
@@ -315,7 +317,7 @@ function ManagePost({ id, onAnswered }: { id: string; onAnswered: () => void }) 
         <ConfirmDialog title={`Withdraw “${title}”?`} label="Withdraw post" busyLabel="Withdrawing…" busy={busy === "close"} error={confirmError}
           onClose={() => setConfirming(undefined)}
           onConfirm={() => void changePost("close", "Post withdrawn. You can reopen it until the deadline.")}>
-          <p>It disappears from Browse and no one new can ask to join. You can still answer waiting requests, or reopen the post, until the deadline.</p>
+          <p>Other students can no longer find it, and no one new can ask to join. You can still answer waiting requests, or reopen the post, until the deadline.</p>
         </ConfirmDialog>
       )}
       {confirming === "delete" && (

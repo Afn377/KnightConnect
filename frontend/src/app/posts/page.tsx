@@ -23,7 +23,7 @@ type Action = "withdraw" | "reopen" | "delete";
 
 const actions = {
   withdraw: { label: "Withdraw post", busy: "Withdrawing…", done: "Post withdrawn. Find it under Closed Posts." },
-  reopen: { label: "Reopen post", busy: "Reopening…", done: "Post reopened. It’s back in Browse." },
+  reopen: { label: "Reopen post", busy: "Reopening…", done: "Post reopened. Students can find it again." },
   delete: { label: "Delete draft", busy: "Deleting…", done: "Draft deleted." },
 };
 
