@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -34,9 +35,14 @@ def delete_accounts_past_grace_period():
     Funnel events and reports they filed survive anonymized (SET_NULL).
     """
     due = User.objects.filter(deletion_scheduled_for__lte=timezone.now())
-    count = due.count()
-    for user in due:
-        user.delete()
+    count = 0
+    for pk in due.values_list("pk", flat=True):
+        with transaction.atomic():
+            # Signing in restores an account, so check again before deleting it.
+            user = due.select_for_update().filter(pk=pk).first()
+            if user is not None:
+                user.delete()
+                count += 1
     return count
 
 

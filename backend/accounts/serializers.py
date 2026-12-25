@@ -144,6 +144,7 @@ class MeSerializer(serializers.ModelSerializer):
         event_availability = validated_data.pop("event_interests", None)
         if event_availability is not None:
             validated_data.pop("interested_events", None)
+        instance.lock()
         instance = super().update(instance, validated_data)
         if event_availability is not None:
             instance.event_interests.all().delete()

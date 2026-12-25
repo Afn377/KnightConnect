@@ -9,6 +9,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from core.exceptions import ServiceUnavailable
+from core.locks import lock_name
 
 from .emails import send_login_code_email
 from .models import LoginCode
@@ -29,6 +30,7 @@ def issue_login_code(email):
     """Create a fresh code for ``email``, replacing any outstanding one, and email it."""
     code = generate_code()
     with transaction.atomic():
+        lock_name(f"login-code:{email}")
         LoginCode.objects.filter(email=email, consumed_at__isnull=True).delete()
         LoginCode.objects.create(
             email=email,
