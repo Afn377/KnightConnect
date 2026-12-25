@@ -42,9 +42,11 @@ function OpportunityDetails() {
   const { id } = useParams<{ id: string }>();
   const pathname = usePathname();
   const params = useSearchParams();
-  const fromPosts = params.get("from") === "posts";
+  const from = params.get("from");
   const browseQuery = new URLSearchParams(params.get("browse") ?? "").toString();
-  const backHref = fromPosts ? "/posts" : browseQuery ? `/opportunities?${browseQuery}` : "/opportunities";
+  const back = from === "posts" ? { href: "/posts", label: "Back to posts" }
+    : from === "requests" ? { href: "/requests", label: "Back to requests" }
+    : { href: browseQuery ? `/opportunities?${browseQuery}` : "/opportunities", label: "Back to opportunities" };
   const [retry, setRetry] = useState(0);
   const key = `${id}:${retry}`;
   const [result, setResult] = useState<{ key: string; post?: Details; error?: string; signIn?: boolean }>();
@@ -91,8 +93,8 @@ function OpportunityDetails() {
 
   return (
     <>
-      <Link href={backHref} className="mb-5 inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-(--color-scarlet)">
-        <ArrowLeft aria-hidden="true" size={16} /> {fromPosts ? "Back to posts" : "Back to opportunities"}
+      <Link href={back.href} className="mb-5 inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-(--color-scarlet)">
+        <ArrowLeft aria-hidden="true" size={16} /> {back.label}
       </Link>
       {!current && <p role="status" className="text-sm text-gray-600">Loading opportunity…</p>}
       {current?.error && (
