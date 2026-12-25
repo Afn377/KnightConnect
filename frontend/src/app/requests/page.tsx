@@ -5,6 +5,7 @@ import { ConnectionFeedback, type Feedback } from "@/components/connection-feedb
 import { Dialog } from "@/components/dialog";
 import { Navbar } from "@/components/navbar";
 import { MaybeLink, RequestCard } from "@/components/request-card";
+import { SafetyMenu } from "@/components/safety-menu";
 import { StudentAvatar } from "@/components/student-avatar";
 import { api, ApiError } from "@/lib/api";
 import Link from "next/link";
@@ -434,6 +435,9 @@ export default function RequestsPage() {
                     incoming={request.direction === "incoming"}
                     busy={busyId === request.id}
                     error={cardError?.id === request.id ? cardError.message : undefined}
+                    menu={student?.id && (
+                      <SafetyMenu studentId={student.id} name={studentName(student)} onBlocked={refreshRequests} />
+                    )}
                     onAccept={() => handleAction(request.id, "accept")}
                     onDecline={() => handleAction(request.id, "decline")}
                     onWithdraw={() => handleAction(request.id, "cancel")}

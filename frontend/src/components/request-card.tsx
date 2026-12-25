@@ -20,6 +20,7 @@ type RequestCardProps = {
   incoming: boolean;
   busy: boolean;
   error?: string;
+  menu?: ReactNode;
   onAccept: () => void;
   onDecline: () => void;
   onWithdraw: () => void;
@@ -92,6 +93,7 @@ export function RequestCard({
   incoming,
   busy,
   error,
+  menu,
   onAccept,
   onDecline,
   onWithdraw,
@@ -115,6 +117,7 @@ export function RequestCard({
         <span className={`tag shrink-0 whitespace-nowrap ${statusTagTone(status)}`}>
           {statusLabel}
         </span>
+        {menu}
       </div>
 
       <div className="rounded-lg border border-gray-200 p-2.5">
