@@ -190,6 +190,7 @@ test("an owner publishes a post, finds teammates, edits it, and closes it", asyn
 
   await test.step("withdraws, reopens and deletes it from its own page", async () => {
     await card.getByRole("link", { name: /^Manage post/ }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Posts Test Robot Arm 2" })).toBeVisible();
     await page.getByRole("button", { name: "Withdraw post" }).click();
     const dialog = page.getByRole("dialog");
     await page.keyboard.press("Escape");
