@@ -41,7 +41,10 @@ export function PostLoader({ postId, edit = false }: { postId?: string; edit?: b
           setResult({ locked: true, error: post.status === "draft" ? "This post is still a draft." : "Closed and expired posts can’t be edited." });
           return;
         }
-        if (post && !edit && post.status !== "draft") throw new Error("This draft is unavailable.");
+        if (post && !edit && post.status !== "draft") {
+          setResult({ locked: true, error: "This draft has already been published." });
+          return;
+        }
         loaded.current = true;
         setResult({ data: { events, tracks, roles, skills, post } });
       } catch (error) {

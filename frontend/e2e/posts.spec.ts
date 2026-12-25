@@ -205,6 +205,9 @@ test("an owner publishes a post, finds teammates, edits it, and closes it", asyn
     await expect(page.getByRole("button", { name: "Reopen post" })).toBeVisible();
     await screenshots(page, "posts-manage-closed");
 
+    await page.goto(`/posts/new?draft=${postId}`);
+    await expect(page.getByText("This draft has already been published.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Manage this post" })).toHaveAttribute("href", `/posts/${postId}`);
     await page.goto(`${manageUrl}/edit`);
     await expect(page.getByText("Closed and expired posts can’t be edited.")).toBeVisible();
     await page.getByRole("link", { name: "Manage this post" }).click();

@@ -273,7 +273,10 @@ export function PostForm({ post, events, tracks, roles, skills }: {
         setPublished(true);
         confirmation.current?.showModal();
       } else {
-        setNotice(live ? "Changes saved." : "Draft saved. You can resume it from Your posts.");
+        // Someone may have joined, or the draft been published in another tab, since this form was opened.
+        setNotice(result.status === "draft" ? "Draft saved. You can resume it from Your posts."
+          : result.close_reason === "filled" ? "Changes saved. Your team is now complete, so recruiting is closed."
+            : "Changes saved.");
       }
     } catch (failure) {
       fail({
